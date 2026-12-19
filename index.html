@@ -73,6 +73,7 @@ details>label{margin-top:10px}
 <dialog id="dlg"></dialog>
 <div id="toast" role="status" hidden></div>
 <script src="ocr.js"></script>
+<script src="ai.js"></script>
 <script>
 // vietinė saugykla telefone
 (()=>{
@@ -224,7 +225,7 @@ srv(){
   return[h('section',{},h('h2',{},'Serviso istorija'),s,box)]},
 tech(){
   const c=car(),sp=c.specs||{};
-  return[...SPECS.map(([g,list])=>h('section',{},head(g,btn('Keisti',()=>editSpecs(g,list),'s')),h('dl',{},list.flatMap(([k,l])=>[h('dt',{},l),h('dd',{},sp[k]||'–')])))),
+  return[searchOk?lookupSection():null,...SPECS.map(([g,list])=>h('section',{},head(g,btn('Keisti',()=>editSpecs(g,list),'s')),h('dl',{},list.flatMap(([k,l])=>[h('dt',{},l),h('dd',{},sp[k]||'–')])))),
   h('section',{},head('Savi laukai',btn('Pridėti',()=>editCustom(),'s')),(c.custom||[]).length?c.custom.map((x,i)=>row(()=>editCustom(i),h('strong',{},x.k+': '),x.v)):empty('Pvz., radijo kodas, saugiklių vietos, rakto baterija.'))]},
 pst(){return[h('section',{},head('Pastabos',btn('Pridėti',()=>editNote(),'p')),notes.length?notes.map(n=>row(()=>editNote(n),h('strong',{},n.title),h('div',{},n.text))):empty('Gedimų kodai, norimos modifikacijos, meistrų kontaktai ir kita.'))]}
 };
@@ -425,9 +426,9 @@ function render(){
   const app=$('app');
   if(!loaded)return;
   const c=car();
-  if(!c){app.replaceChildren(h('section',{},h('h1',{},'Serviso knygelė'),empty('Pridėkite automobilį ir pradėkite pildyti jo istoriją.'),h('div',{},btn('Pridėti automobilį',()=>editCar(),'p')),h('div',{},restoreBtn())));return}
+  if(!c){app.replaceChildren(h('section',{},h('h1',{},'Serviso knygelė'),empty('Pridėkite automobilį ir pradėkite pildyti jo istoriją.'),h('div',{class:'row'},btn('Pridėti automobilį',()=>editCar(),'p'),typeof window.aiHelp==='function'?btn('❓ Kaip naudotis',()=>window.aiHelp(),''):null),h('div',{},restoreBtn())));return}
   const plates=h('div',{class:'row'},cars.map(x=>h('button',{type:'button',class:'plate','aria-pressed':String(x.id===carId),onclick:()=>select(x.id)},h('i',{},'LT'),h('span',{},x.plate||x.name))),btn('+ Automobilis',()=>editCar(),'s'));
-  const top=h('header',{class:'row between'},h('div',{},h('h1',{},c.name),h('div',{class:'mute'},c.odoAt?'Rida atnaujinta '+c.odoAt:'')),h('div',{},h('div',{},btn(c.odo!=null?km(c.odo):'Įvesti ridą',()=>form('Rida',[['odo','Dabartinė rida, km','number','req']],c,v=>carRef().update({odo:v.odo,odoAt:today()})),'odo')),h('div',{class:'row'},h('span',{class:'mute'},'Palieskite ridą, kad atnaujintumėte'),btn('Automobilio nustatymai',()=>editCar(c),'s'))));
+  const top=h('header',{class:'row between'},h('div',{},h('h1',{},c.name),h('div',{class:'mute'},c.odoAt?'Rida atnaujinta '+c.odoAt:'')),h('div',{},h('div',{},btn(c.odo!=null?km(c.odo):'Įvesti ridą',()=>form('Rida',[['odo','Dabartinė rida, km','number','req']],c,v=>carRef().update({odo:v.odo,odoAt:today()})),'odo')),h('div',{class:'row'},h('span',{class:'mute'},'Palieskite ridą, kad atnaujintumėte'),btn('Automobilio nustatymai',()=>editCar(c),'s'),typeof window.aiHelp==='function'?btn('❓ Pagalba',()=>window.aiHelp(),'s'):null)));
   const nav=h('nav',{role:'tablist',class:'bar'},[['apz','Apžvalga'],['srv','Istorija'],['tech','Duomenys'],['pst','Pastabos']].map(([k,l])=>h('button',{type:'button',role:'tab','aria-selected':String(tab===k),onclick:()=>{tab=k;render();scrollTo(0,0)}},l)));
   const foot=downloads&&h('div',{class:'row'},h('span',{class:'mute'},'Atsarginė kopija:'),btn('Istorija (CSV)',()=>save('serviso_istorija.csv',csv()),'s'),btn('Viskas (JSON)',()=>save('serviso_knygele.json',window.store.dump()),'s'),restoreBtn());
   const focused=document.activeElement&&document.activeElement.id==='q';
