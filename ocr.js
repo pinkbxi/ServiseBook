@@ -8,15 +8,27 @@ async function bitmap(blob,rot){
   const c=document.createElement('canvas'),sw=rot%180!==0;c.width=sw?b0.height:b0.width;c.height=sw?b0.width:b0.height;
   const g=c.getContext('2d');g.translate(c.width/2,c.height/2);g.rotate(rot*Math.PI/180);g.drawImage(b0,-b0.width/2,-b0.height/2);return c;
 }
+// kokybiškas mažinimas pusėmis (kitaip didelės telefono nuotraukos fono raštas virsta triukšmu)
+function scaleTo(src,w,h){
+  let cur=src,cw=src.width,ch=src.height;
+  while(cw/2>=w*1.05&&ch/2>=h*1.05){const t=document.createElement('canvas');t.width=Math.round(cw/2);t.height=Math.round(ch/2);const g=t.getContext('2d');g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(cur,0,0,t.width,t.height);cur=t;cw=t.width;ch=t.height}
+  const c=document.createElement('canvas');c.width=Math.round(w);c.height=Math.round(h);const g=c.getContext('2d');g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(cur,0,0,c.width,c.height);return c;
+}
+// pilka + kontrastas rankiniu būdu (Safari nepalaiko canvas filtrų)
+function grayContrast(c){
+  const g=c.getContext('2d'),im=g.getImageData(0,0,c.width,c.height),d=im.data;
+  for(let i=0;i<d.length;i+=4){let v=(0.299*d[i]+0.587*d[i+1]+0.114*d[i+2]-128)*1.35+128;v=v<0?0:v>255?255:v;d[i]=d[i+1]=d[i+2]=v}
+  g.putImageData(im,0,0);return c;
+}
 async function prep(blob,D=0,rot=0){
-  const b=await bitmap(blob,rot);
-  const k=Math.min(2,2400/Math.max(b.width,b.height)),c=document.createElement('canvas');
-  c.width=Math.round(b.width*k);c.height=Math.round(b.height*k);
-  const g=c.getContext('2d');g.filter='grayscale(1) contrast(1.35)';
-  if(D&&Math.max(b.width,b.height)>D){const s=D/Math.max(b.width,b.height),t=document.createElement('canvas');t.width=Math.round(b.width*s);t.height=Math.round(b.height*s);t.getContext('2d').drawImage(b,0,0,t.width,t.height);g.imageSmoothingQuality='high';g.drawImage(t,0,0,c.width,c.height)}
-  else g.drawImage(b,0,0,c.width,c.height);
-  const kh=Math.min(1,4200/Math.max(b.width,b.height));
-  if(kh>k*1.15){const hc=document.createElement('canvas');hc.width=Math.round(b.width*kh);hc.height=Math.round(b.height*kh);const hg=hc.getContext('2d');hg.filter='grayscale(1) contrast(1.35)';hg.drawImage(b,0,0,hc.width,hc.height);c.hi=hc;c.f=hc.width/c.width}
+  const b=await bitmap(blob,rot),M=Math.max(b.width,b.height);
+  const k=Math.min(2,2400/M),W=b.width*k,H=b.height*k;
+  let c;
+  if(D&&M>D){const s=D/M;c=scaleTo(scaleTo(b,b.width*s,b.height*s),W,H)}
+  else c=scaleTo(b,W,H);
+  grayContrast(c);
+  const kh=Math.min(1,4200/M);
+  if(kh>k*1.15){c.hi=grayContrast(scaleTo(b,b.width*kh,b.height*kh));c.f=c.hi.width/c.width}
   return c;
 }
 function binarize(src,K=0.88){
@@ -175,13 +187,23 @@ async function readText(blobs,signal,progress){
       const a3=await prep(b,1800,rot);
       await worker.setParameters({tessedit_pageseg_mode:'3'});
       const r3=await worker.recognize(a3);
-      runs.push({text:r3.data.text,zones:{}});
+      let z3={};
+      {const zf=runs[runs.length-1].zones||{},need=new Set();if(!zf.D3)need.add('D3');if(!zf.A)need.add('A');
+       if(need.size&&SIGNAL_RE.test(r3.data.text)){chk();try{z3=await zonal(worker,a3,[r3.data],need)}catch(e){if(e&&e.code==='cancelled')throw e}}}
+      runs.push({text:r3.data.text,zones:z3});
       if(!votes.length&&(nearVin(r3.data.text)||findVin(r3.data.text))){const v=await vinCheck(worker,a3,{text:r3.data.text,lines:r3.data.lines});if(v)votes.push(v)}
       // 3) silpnas rezultatas: dar vienas skaitymas pilna raiška
       {
-        chk();progress&&progress(++step,total);const cf=[2400,'3',1];const a4=await prep(b,cf[0],rot);await worker.setParameters({tessedit_pageseg_mode:cf[1]});
-        runs.push({text:(await worker.recognize(cf[2]?binarize(a4):a4)).data.text,zones:{}});
+        chk();progress&&progress(++step,total);const a4=await prep(b,2400,rot);await worker.setParameters({tessedit_pageseg_mode:'3'});
+        runs.push({text:(await worker.recognize(binarize(a4))).data.text,zones:{}});
       }
+      // trūksta svarbių laukų: dar vienas lėtesnis, bet kruopštesnis skaitymas
+      {const all=runs.map(r=>parse(r.text)),z=Object.assign({},...runs.map(r=>r.zones||{}));
+       const has=k=>all.some(o=>o[k]);
+       if(all.some(o=>o.type==='registration')&&(!has('engine_cc')&&!z.P1||!has('year')&&!z.B||!has('plate')&&!z.A)){
+         chk();progress&&progress(step,total+1);const a5=await prep(b,0,rot);await worker.setParameters({tessedit_pageseg_mode:'11'});
+         runs.push({text:(await worker.recognize(binarize(a5))).data.text,zones:{}});
+       }}
     }
     return{runs,vote:votes[0]||null};
   });
@@ -255,8 +277,9 @@ function parse(text){
     for(const k in FUEL)if(low.includes(k)){r.fuel=FUEL[k];break}
     for(const[k,v]of COLORS)if(low.includes(k)){r.color=v;break}
     const b=field(t,'B','(\\d{1,2}[.\\-/]\\d{1,2}[.\\-/]\\d{4}|\\d{4}[.\\-/]\\d{1,2}[.\\-/]\\d{1,2})');
-    const by=b&&b.match(/\d{4}/);r.year=by?by[0]:'';
-    if(!r.year&&ds.length){r.year=ds.map(x=>x.d.slice(0,4)).sort()[0]}
+    r.year='';
+    for(const line of t.split('\n')){const dl=dates(line);if(dl.length>=2){r.year=dl[0].d.slice(0,4);break}}
+    if(!r.year){const by=b&&b.match(/\d{4}/);r.year=by?by[0]:''}
     return r;
   }
   const kw=(re)=>{const m=re.exec(low);return m?m.index:-1};
@@ -328,7 +351,7 @@ window.localOcr=async(blobs,signal,progress)=>{
   o._text=runs.map(r=>r.text).join('\n');
   if(v){if(!o.vin||(v.agree>=2&&v.vin!==o.vin))o.vin=v.vin;o._vinCheck=v}
   const want=o.type==='registration'?['plate','model','year','engine_cc','power_kw','fuel','color']:o.type==='invoice'?['date','total_eur','odometer_km']:['valid_until','odometer_km'];
-  o._unsureKeys=want.filter(k=>conf[k]<2);o._unsure=o._unsureKeys.map(k=>LABELS[k]);
+  o._unsureKeys=want.filter(k=>conf[k]<2||(k==='plate'&&o.type==='registration'));o._unsure=o._unsureKeys.map(k=>LABELS[k]);
   return o;
 };
 window.localVin=async(blobs,signal)=>{const v=await readVin(blobs,signal);if(!v)return null;return{...v,make:WMI[v.vin.slice(0,3)]||''}};
