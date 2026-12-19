@@ -24,14 +24,54 @@ function binarize(src){
       d[o]=d[o+1]=d[o+2]=v;d[o+3]=255}}
   g.putImageData(im,0,0);return c;
 }
-async function readText(blobs,signal){
+const VINWL='ABCDEFGHJKLMNPRSTUVWXYZ0123456789';
+function crop(src,b,scale){
+  const px=Math.round((b.x1-b.x0)*0.06)+8,py=Math.round((b.y1-b.y0)*0.45)+4;
+  const x0=Math.max(0,b.x0-px),y0=Math.max(0,b.y0-py),x1=Math.min(src.width,b.x1+px),y1=Math.min(src.height,b.y1+py);
+  const c=document.createElement('canvas');c.width=Math.round((x1-x0)*scale);c.height=Math.round((y1-y0)*scale);
+  const g=c.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(src,x0,y0,x1-x0,y1-y0,0,0,c.width,c.height);return c;
+}
+const nearVin=t=>{const tk=String(t).toUpperCase().split(/\s+/).map(x=>x.replace(/[^A-Z0-9]/g,'')).filter(Boolean);
+  const ok=x=>/\d/.test(x)&&/[A-Z]/.test(x);
+  return tk.some((x,i)=>(x.length>=13&&x.length<=19&&ok(x))||(i+1<tk.length&&x.length+tk[i+1].length>=15&&x.length+tk[i+1].length<=19&&ok(x+tk[i+1])))};
+function vote(c){
+  c=c.filter(x=>x&&x.length===17);if(!c.length)return null;
+  let vin='';for(let i=0;i<17;i++){const n={};for(const x of c)n[x[i]]=(n[x[i]]||0)+1;vin+=Object.entries(n).sort((a,b)=>b[1]-a[1])[0][0]}
+  return{vin,agree:c.filter(x=>x===vin).length,total:c.length};
+}
+// papildomi skaitymai vien VIN eilutei: iškirpta, padidinta, su leidžiamų simbolių sąrašu
+async function vinCheck(worker,a,first){
+  const f0=first?findVin(first.text):'',ham=(x,y)=>{let n=0;for(let i=0;i<17;i++)if(x[i]!==y[i])n++;return n};
+  const cands=[],add=t=>{const v=findVin(t);if(v&&(!f0||ham(v,f0)<=6))cands.push(v)};
+  if(f0)cands.push(f0);
+  const targets=((first&&first.lines)||[]).filter(l=>!/[\/*]/.test(l.text)&&nearVin(l.text)).slice(0,2);
+  try{
+    await worker.setParameters({tessedit_char_whitelist:VINWL});
+    if(targets.length){
+      for(const l of targets){
+        const bb=l.bbox,sc=Math.max(2,Math.min(6,90/Math.max(10,bb.y1-bb.y0))),c=crop(a,bb,sc);
+        for(const v of [c,binarize(c)]){await worker.setParameters({tessedit_pageseg_mode:'7'});add((await worker.recognize(v)).data.text)}
+      }
+    }else{
+      for(const v of [a,binarize(a)])for(const m of ['6','11']){await worker.setParameters({tessedit_pageseg_mode:m});add((await worker.recognize(v)).data.text)}
+    }
+  }finally{await worker.setParameters({tessedit_char_whitelist:''})}
+  return vote(cands);
+}
+async function withWorker(signal,fn){
   if(!window.Tesseract){loading=loading||load('ocr/tesseract.min.js');await loading}
   let worker=null;
   const stop=()=>{try{worker&&worker.terminate()}catch(e){}};
   signal&&signal.addEventListener('abort',stop);
   try{
     worker=await Tesseract.createWorker('lit',1,{workerPath:'ocr/worker.min.js',corePath:'ocr/',langPath:'ocr/',gzip:true,workerBlobURL:false});
-    let out='';
+    return await fn(worker);
+  }catch(e){if(signal&&signal.aborted)throw{code:'cancelled'};throw e&&e.code?e:{code:'upstream_error'}}
+  finally{stop()}
+}
+async function readText(blobs,signal){
+  return withWorker(signal,async worker=>{
+    let out='';const votes=[];
     for(const b of blobs){
       if(signal&&signal.aborted)throw{code:'cancelled'};
       const a=await prep(b);
@@ -41,10 +81,25 @@ async function readText(blobs,signal){
       const r2=await worker.recognize(binarize(a));
       const seen=new Set();
       out+=(r1.data.text+'\n'+r2.data.text).split('\n').filter(l=>{const k=l.trim();if(!k||seen.has(k))return false;seen.add(k);return true}).join('\n')+'\n';
+      const firstText=r1.data.text+'\n'+r2.data.text;
+      if(nearVin(firstText)||findVin(firstText)){const v=await vinCheck(worker,a,{text:firstText,lines:r1.data.lines});if(v)votes.push(v)}
     }
-    return out;
-  }catch(e){if(signal&&signal.aborted)throw{code:'cancelled'};throw e&&e.code?e:{code:'upstream_error'}}
-  finally{stop()}
+    votes.sort((x,y)=>y.agree-x.agree);
+    return{text:out,vote:votes[0]||null};
+  });
+}
+async function readVin(blobs,signal){
+  return withWorker(signal,async worker=>{
+    const all=[];
+    for(const b of blobs){
+      const a=await prep(b);
+      await worker.setParameters({tessedit_pageseg_mode:'11'});
+      const r1=await worker.recognize(a);
+      const v=await vinCheck(worker,a,{text:r1.data.text,lines:r1.data.lines});
+      if(v)all.push(v);
+    }
+    all.sort((x,y)=>y.agree-x.agree);return all[0]||null;
+  });
 }
 
 // ---- taisyklės ----
@@ -61,6 +116,7 @@ function findVin(t){
     const tk=raw.split(/\s+/).map(x=>x.replace(/[^A-Z0-9]/g,'')).filter(Boolean);
     for(let i=0;i<tk.length;i++){
       if(tk[i].length===17&&ok(fix(tk[i])))return fix(tk[i]);
+      if(tk[i].length===18||tk[i].length===19){for(const k of [1,2]){const c=fix(tk[i].slice(k,k+17));if(c.length===17&&ok(c)&&tk[i].length-k===17)return c}}
       if(i+1<tk.length&&tk[i].length+tk[i+1].length===17&&/\d/.test(tk[i])&&/\d/.test(tk[i+1])&&ok(fix(tk[i]+tk[i+1])))return fix(tk[i]+tk[i+1]);
     }
   }
@@ -137,6 +193,13 @@ function parse(text){
   r.note=t.replace(/\s+/g,' ').trim().slice(0,200);
   return r;
 }
-window.localOcr=async(blobs,signal)=>{const text=await readText(blobs,signal);const o=parse(text);o._text=text;return o};
+window.localOcr=async(blobs,signal)=>{
+  const {text,vote:v}=await readText(blobs,signal);const o=parse(text);o._text=text;
+  if(v){
+    if(!o.vin||(v.agree>=2&&v.vin!==o.vin))o.vin=v.vin;
+    o._vinCheck=v;
+  }
+  return o};
+window.localVin=async(blobs,signal)=>{const v=await readVin(blobs,signal);if(!v)return null;return{...v,make:WMI[v.vin.slice(0,3)]||''}};
 window.__ocrParse=parse;
 })();
