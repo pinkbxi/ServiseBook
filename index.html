@@ -1,79 +1,375 @@
-<!DOCTYPE html>
-<html lang="lt">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Servise book</title>
-  <style>
-    body {
-      font-family: sans-serif;
-      font-size: clamp(1rem, 2.5vw, 1.25rem);
-      margin: 0;
-      padding: 10px;
+<!doctype html>
+<html lang="lt"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#123f73">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Knygelė">
+<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}[hidden]{display:none!important}</style>
+<title>Serviso knygelė</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap">
+<style>
+/* layout: plate + odometer header, tab row, single column of ruled sections */
+:root{--bg:#eef1f4;--card:#fff;--fg:#14202e;--mute:#596879;--line:#d5dce4;--accent:#123f73;--on:#fff;--bad:#b3261e;--warn:#8a5a00;--ok:#1f6b45;
+--head:'Barlow Condensed','Arial Narrow',sans-serif;--body:'Barlow',system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0d131b;--card:#151e29;--fg:#e8edf3;--mute:#96a5b7;--line:#283545;--accent:#7fb0ea;--on:#0a1420;--bad:#ff8a80;--warn:#f0bc55;--ok:#6fd3a0;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0d131b;--card:#151e29;--fg:#e8edf3;--mute:#96a5b7;--line:#283545;--accent:#7fb0ea;--on:#0a1420;--bad:#ff8a80;--warn:#f0bc55;--ok:#6fd3a0;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:16px/1.45 var(--body);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 48px}
+main{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+h1,h2,h3{font-family:var(--head);margin:0;line-height:1.1}
+h1{font-size:30px}h2{font-size:22px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{border:1px solid var(--line);background:var(--card);border-radius:6px;padding:7px 13px;cursor:pointer;font-weight:500}
+button.p{background:var(--accent);border-color:var(--accent);color:var(--on)}
+button.s{padding:3px 9px;font-size:14px}
+button.d{color:var(--bad)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.between{justify-content:space-between}
+.plate{display:flex;align-items:stretch;border:2px solid #111;border-radius:6px;overflow:hidden;background:#fff;color:#111;padding:0;font:700 24px/1 var(--head);letter-spacing:.06em}
+.plate i{background:#0a3a91;color:#fff;font-style:normal;font-size:11px;padding:0 5px 4px;display:flex;align-items:flex-end}
+.plate span{padding:7px 12px;text-transform:uppercase}
+.plate[aria-pressed=false]{opacity:.5}
+.odo{font:700 44px/1 var(--head);font-variant-numeric:tabular-nums}
+.mute{color:var(--mute);font-size:14px}
+nav{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line)}
+nav button{border:0;background:none;border-bottom:3px solid transparent;border-radius:0;color:var(--mute);white-space:nowrap}
+nav button[aria-selected=true]{color:var(--fg);border-bottom-color:var(--accent)}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.item{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:flex-start}
+.item>div:first-child{min-width:0;flex:1 1 220px;overflow-wrap:anywhere;white-space:pre-wrap}
+.num{font-variant-numeric:tabular-nums}
+.bad{color:var(--bad);font-weight:600}.warn{color:var(--warn);font-weight:600}.ok{color:var(--ok)}
+dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);margin:0}
+dt,dd{margin:0;padding:6px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+dt{color:var(--mute);padding-right:10px}
+.stats{display:flex;flex-wrap:wrap;gap:24px}
+.stats b{display:block;font:700 28px/1.1 var(--head);font-variant-numeric:tabular-nums}
+dialog{border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--fg);width:min(440px,calc(100vw - 32px));padding:18px;max-height:90vh}
+dialog::backdrop{background:rgba(0,0,0,.5)}
+dialog form{display:flex;flex-direction:column;gap:10px}
+label{display:flex;flex-direction:column;gap:3px;font-size:14px;color:var(--mute)}
+input,select,textarea{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:16px;color:var(--fg);width:100%}
+textarea{min-height:90px}
+#msg{color:var(--bad)}
+.linkbtn{display:inline-block}
+button{min-height:44px}button.s{min-height:38px}
+.plate{min-height:0}
+.item[role=button]{cursor:pointer}
+.chev{color:var(--mute);font-size:22px;align-self:center}
+.odo{border:0;background:none;padding:0;text-align:left}
+nav.bar{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--card);border-top:1px solid var(--line);border-bottom:0;gap:0;padding:0 env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+nav.bar button{flex:1;min-height:56px;border-bottom:0;border-top:3px solid transparent;padding:4px;font-size:14px}
+nav.bar button[aria-selected=true]{border-top-color:var(--accent);color:var(--accent)}
+.fab{position:fixed;z-index:6;right:max(16px,calc(50% - 380px));bottom:calc(72px + env(safe-area-inset-bottom,0px));min-height:54px;border-radius:27px;padding:0 22px;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+#app{padding-bottom:128px}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(136px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:8px 16px;border-radius:20px;z-index:7;white-space:nowrap}
+summary{cursor:pointer;color:var(--accent);font-weight:500;padding:8px 0}
+details>label{margin-top:10px}
+</style>
+</head><body>
+<main><p id="msg" role="alert" hidden></p><div id="app"><section><h2>Serviso knygelė</h2><p class="mute">Kraunami duomenys…</p></section></div></main>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" hidden></div>
+<script>
+// vietinė saugykla telefone
+(()=>{
+const KEY='serviso-knygele';let S={};const L=new Set();
+const read=()=>{try{S=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){S={}}};read();
+const commit=next=>{try{localStorage.setItem(KEY,JSON.stringify(next))}catch(e){throw{code:'quota_exceeded'}}S=next;L.forEach(f=>f())};
+const list=p=>Object.keys(S).filter(k=>k.startsWith(p+'/')&&k.split('/').length===p.split('/').length+1).map(k=>({id:k.split('/').pop(),data:()=>({...S[k]})}));
+const snap=p=>{const docs=list(p);return{docs,empty:!docs.length,metadata:{fromCache:false}}};
+const col=p=>({
+  doc:i=>{const k=p+'/'+i;return{
+    set:async v=>commit({...S,[k]:v}),
+    update:async v=>commit({...S,[k]:{...S[k],...v}}),
+    delete:async()=>{const n={...S};delete n[k];commit(n)},
+    collection:c=>col(k+'/'+c)}},
+  get:async()=>snap(p),
+  onSnapshot(cb){const f=()=>cb(snap(p));L.add(f);setTimeout(()=>L.has(f)&&f());return()=>L.delete(f)}
+});
+window.addEventListener('storage',()=>{read();L.forEach(f=>f())});
+window.store={dump:()=>JSON.stringify({app:KEY,data:S},null,2),load(text){const o=JSON.parse(text);if(o.app!==KEY||!o.data||!Object.entries(o.data).every(([k,v])=>k.startsWith('cars/')&&v&&typeof v==='object'))throw new Error('format');commit(o.data)}};
+window.claude={use:async n=>n==='db'?{collection:col}:n!=='downloads'?null:{save:async({filename,data})=>{const u=URL.createObjectURL(new Blob([data]));const a=document.createElement('a');a.href=u;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1e4)}}};
+try{navigator.storage?.persist?.()}catch(e){}
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+})();
+</script>
+<script>
+const $=id=>document.getElementById(id);
+let db=null,downloads=null,sample=null,scanOk=false,searchOk=false,cars=[],carId=null,tab='apz',svc=[],rem=[],notes=[],unsubs=[],loaded=false,q='';
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const km=n=>n||n===0?Number(n).toLocaleString('lt-LT')+' km':'–';
+const eur=n=>Number(n||0).toLocaleString('lt-LT',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+function h(tag,attrs,...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(attrs||{})){if(k.startsWith('on'))e[k]=v;else if(v!==false&&v!=null)e.setAttribute(k,v)}e.append(...kids.flat().filter(k=>k!==null&&k!==false&&k!==undefined));return e}
+const btn=(text,fn,cls)=>h('button',{type:'button',class:cls,onclick:fn},text);
+function fail(e){const m=$('msg');m.hidden=false;m.textContent=e&&e.code==='quota_exceeded'?'Saugykla pilna. Ištrinkite senų įrašų.':'Nepavyko įrašyti ar nuskaityti duomenų. Bandykite dar kartą.'}
+
+let toastT;
+function toast(t){const e=$('toast');e.textContent=t;e.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>e.hidden=true,2000)}
+function form(title,fields,values,onSave,onDelete,opts2={}){
+  const d=$('dlg'),inputs={};
+  const rows=fields.map(([k,label,type,opts])=>{
+    let i;
+    if(type==='area')i=h('textarea',{id:'f_'+k});
+    else if(type==='select')i=h('select',{id:'f_'+k},opts.map(o=>h('option',{},o)));
+    else i=h('input',{id:'f_'+k,type:type==='number'?'text':type||'text',inputmode:type==='number'?'decimal':null,pattern:type==='number'?'[0-9 ]*([.,][0-9]+)?':null,title:type==='number'?'Įveskite skaičių':null,required:opts==='req'?'':null});
+    i.value=values[k]??(type==='select'?opts[0]:'');inputs[k]=i;return h('label',{},label,i)});
+  const chips=opts2.chips&&h('div',{class:'row'},opts2.chips.map(([t,c])=>btn(t,()=>{inputs.title.value=t;if(inputs.cat)inputs.cat.value=c},'s')));
+  const main=[],more=[];fields.forEach(([k],n)=>((opts2.more||[]).includes(k)?more:main).push(rows[n]));
+  const extra=more.length&&h('details',{open:(opts2.more).some(k=>values[k])&&opts2.openMore?'':null},h('summary',{},'Daugiau laukų'),more);
+  let armed=false;
+  const del=onDelete&&btn('Ištrinti',async()=>{if(!armed){armed=true;del.textContent='Tikrai ištrinti?';return}d.close();try{await onDelete()}catch(e){fail(e)}},'d');
+  const f=h('form',{},h('h2',{},title),chips||null,main,extra||null,h('div',{class:'row between'},h('div',{},del||null),h('div',{class:'row'},btn('Atšaukti',()=>d.close()),h('button',{type:'submit',class:'p'},opts2.submitLabel||'Išsaugoti'))));
+  f.onsubmit=async ev=>{ev.preventDefault();const out={};for(const[k,,type]of fields){const v=inputs[k].value.trim();out[k]=type==='number'?(v===''?null:Number(v.replace(/ /g,'').replace(',','.'))):v}d.close();$('msg').hidden=true;try{await onSave(out);toast('Išsaugota')}catch(e){fail(e)}};
+  d.replaceChildren(f);d.showModal();
+}
+
+const car=()=>cars.find(c=>c.id===carId);
+const carRef=()=>db.collection('cars').doc(carId);
+const sub=n=>carRef().collection(n);
+const bumpOdo=async v=>{if(v!=null&&v>(car().odo||0))await carRef().update({odo:v,odoAt:today()})};
+
+function editCar(c){
+  form(c?'Automobilis':'Naujas automobilis',[['name','Pavadinimas (pvz., Volvo V70)','text','req'],['plate','Valstybinis numeris'],['odo','Dabartinė rida, km','number']],c||{},async v=>{
+    if(c){await db.collection('cars').doc(c.id).update({...v,odoAt:today()})}
+    else{const id=uid();await db.collection('cars').doc(id).set({...v,odoAt:today(),specs:{},custom:[]});select(id)}
+  },c&&(async()=>{for(const n of ['service','rem','notes']){const s=await db.collection('cars').doc(c.id).collection(n).get();for(const x of s.docs)await db.collection('cars').doc(c.id).collection(n).doc(x.id).delete()}await db.collection('cars').doc(c.id).delete()}));
+}
+
+const CATS=['Techninė priežiūra','Remontas','Padangos','Kėbulas','Elektra','Modifikacija','Dokumentai','Kita'];
+const QUICK=[['Tepalų keitimas','Techninė priežiūra'],['Stabdžiai','Remontas'],['Padangų keitimas','Padangos'],['Filtrai','Techninė priežiūra'],['Techninė apžiūra','Dokumentai']];
+function editSvc(x,fromRem){
+  form(x?'Serviso įrašas':'Kas padaryta?',[['title','Darbas','text','req'],['cost','Kaina, €','number'],['odo','Rida, km','number'],['date','Data','date','req'],['cat','Kategorija','select',CATS],['parts','Dalys ir jų kodai','area'],['note','Pastabos, kur atlikta','area']],
+  x||{date:today(),odo:car().odo,title:fromRem?fromRem.title:''},async v=>{
+    await sub('service').doc(x?x.id:uid()).set(v);await bumpOdo(v.odo);
+    if(fromRem){
+      const next={...fromRem,lastDate:v.date,lastKm:v.odo,dueDate:''};delete next.id;
+      await sub('rem').doc(fromRem.id).update(next);
+      if(fromRem.dueDate&&!fromRem.everyMonths)setTimeout(()=>editRem({...next,id:fromRem.id},null,'Kada kitas terminas?'));
     }
+  },x&&(()=>sub('service').doc(x.id).delete()),{chips:x||fromRem?null:QUICK,more:['cat','parts','note'],openMore:true});
+}
+const PRESETS={'Variklio alyva ir filtras':'km','Techninė apžiūra':'date','Civilinis draudimas':'date','Paskirstymo diržas':'km','Stabdžių skystis':'km'};
+function editRem(x,preset,heading){
+  const kind=x?(x.dueDate||(heading&&!x.everyKm)?'date':'km'):PRESETS[preset];
+  const all=['title','everyKm','everyMonths','lastKm','lastDate','dueDate'];
+  const show=kind==='date'?['title','dueDate']:kind==='km'?['title','everyKm','everyMonths','lastKm','lastDate']:['title','dueDate','everyKm'];
+  form(heading||'Priminimas',[['title','Ką priminti','text','req'],['dueDate',kind==='date'?'Galioja iki':'Konkretus terminas','date'],['everyKm','Kas kiek km','number'],['everyMonths','Kas kiek mėnesių','number'],['lastKm','Paskutinį kartą: rida, km','number'],['lastDate','Paskutinį kartą: data','date']],
+  x||{title:preset||'',lastKm:car().odo,lastDate:kind==='km'?today():''},async v=>{await sub('rem').doc(x?x.id:uid()).set(v)},x&&(()=>sub('rem').doc(x.id).delete()),{more:all.filter(k=>!show.includes(k)),openMore:!!x});
+}
+function editNote(x){form('Pastaba',[['title','Antraštė','text','req'],['text','Tekstas','area']],x||{},async v=>{await sub('notes').doc(x?x.id:uid()).set(v)},x&&(()=>sub('notes').doc(x.id).delete()))}
 
-    .container {
-      width: 90%;
-      max-width: 500px;
-      margin: 0 auto;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
+function status(r){
+  const out=[];let level=0;
+  const add=(left,soon,text)=>{out.push(text);level=Math.max(level,left<0?2:left<=soon?1:0)};
+  if(r.everyKm&&r.lastKm!=null&&car().odo!=null){const l=r.lastKm+r.everyKm-car().odo;add(l,1000,l<0?'viršyta '+km(-l):'liko '+km(l))}
+  let due=r.dueDate;
+  if(!due&&r.everyMonths&&r.lastDate){const[y,m,day]=r.lastDate.split('-').map(Number);const last=new Date(Date.UTC(y,m+r.everyMonths,0)).getUTCDate();due=new Date(Date.UTC(y,m-1+r.everyMonths,Math.min(day,last))).toISOString().slice(0,10)}
+  if(due){const l=Math.round((Date.parse(due)-Date.parse(today()))/864e5);add(l,30,(l<0?'vėluoja nuo ':'iki ')+due)}
+  return{level:out.length?level:-1,text:out.join(' · ')||'trūksta duomenų terminui apskaičiuoti'};
+}
+function remItem(r){const s=status(r);return h('div',{class:'item'},h('div',{},h('strong',{},r.title),h('div',{class:['mute','ok','warn','bad'][s.level===-1?0:s.level+1]+' num'},(s.level===2?'Laikas atlikti: ':s.level===1?'Artėja: ':'')+s.text)),h('div',{class:'row'},btn('✓ Atlikta',()=>editSvc(null,r),'s'),btn('Keisti',()=>editRem(r),'s')))}
 
-    h1 {
-      text-align: center;
-      font-size: clamp(1.5rem, 5vw, 2.5rem);
-    }
+const SPECS=[['Automobilis',[['make','Markė ir modelis'],['year','Pagaminimo metai'],['vin','VIN kodas'],['engine','Variklis / variklio kodas'],['power','Galia, kW'],['fuel','Kuro tipas'],['gearbox','Pavarų dėžė'],['color','Spalva / dažų kodas']]],
+['Skysčiai',[['oil','Variklio alyva (klasė)'],['oilQty','Alyvos kiekis, l'],['coolant','Aušinimo skystis'],['brake','Stabdžių skystis'],['gearoil','Pavarų dėžės alyva']]],
+['Ratai',[['tyres','Padangų matmenys'],['pressure','Slėgis priekis / galas, bar'],['rims','Ratlankiai (PCD, ET)'],['torque','Ratų varžtų momentas, Nm']]],
+['Detalės',[['oilf','Alyvos filtro kodas'],['airf','Oro filtro kodas'],['fuelf','Kuro filtro kodas'],['cabf','Salono filtro kodas'],['battery','Akumuliatorius'],['wipers','Valytuvai'],['bulbs','Lemputės']]]];
+function editSpecs(title,list){const c=car();form(title,list,c.specs||{},v=>carRef().update({specs:{...car().specs,...v}}))}
+function editCustom(i){const c=car(),list=c.custom||[],x=i==null?null:list[i];
+  form('Savas laukas',[['k','Pavadinimas','text','req'],['v','Reikšmė','text','req']],x||{},v=>carRef().update({custom:x?list.map((a,j)=>j===i?v:a):[...list,v]}),x&&(()=>carRef().update({custom:list.filter((_,j)=>j!==i)})))}
 
-    input, button {
-      width: 100%;
-      box-sizing: border-box;
-      padding: 10px;
-      font-size: inherit;
-    }
+async function save(filename,data){try{await downloads.save({filename,data})}catch(e){if(e&&e.code!=='declined'){$('msg').hidden=false;$('msg').textContent='Failo išsaugoti nepavyko.'}}}
+const csv=()=>'﻿'+[['Data','Rida','Kategorija','Darbas','Kaina','Dalys','Pastabos'],...sortedSvc().map(x=>[x.date,x.odo,x.cat,x.title,x.cost,x.parts,x.note])].map(r=>r.map(v=>{let s=String(v??'');if(/^[=+\-@]/.test(s))s="'"+s;return'"'+s.replace(/"/g,'""')+'"'}).join(';')).join('\r\n');
+const sortedSvc=()=>[...svc].sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.odo||0)-(a.odo||0));
+const svcItem=x=>row(()=>editSvc(x),h('strong',{},x.title),h('div',{class:'mute num'},[x.date,km(x.odo),x.cat,x.cost!=null?eur(x.cost):''].filter(Boolean).join(' · ')),x.parts?h('div',{},'Dalys: '+x.parts):null,x.note?h('div',{class:'mute'},x.note):null);
+const row=(open,...kids)=>h('div',{class:'item',role:'button',tabindex:'0',onclick:open,onkeydown:e=>{if(e.target===e.currentTarget&&(e.key==='Enter'||e.key===' ')){e.preventDefault();open()}}},h('div',{},...kids),h('span',{class:'chev','aria-hidden':'true'},'›'));
+const empty=t=>h('p',{class:'mute'},t);
+const head=(t,...b)=>h('div',{class:'row between'},h('h2',{},t),h('div',{class:'row'},b));
 
-    #ats {
-      text-align: center;
-      font-weight: bold;
-    }
-  </style>
-</head>
-<body>
-  <div class="container">
-    <h1>Servise book</h1>
+function svcList(){const s=q.toLowerCase();const l=sortedSvc().filter(x=>[x.title,x.parts,x.note,x.cat,x.date].join(' ').toLowerCase().includes(s));return l.length?l.map(svcItem):[empty(svc.length?'Nieko nerasta.':'Įrašų dar nėra. Spauskite „+ Darbas“ apačioje.')]}
 
-    <label for="ridab">Buvusi automobilio rida</label>
-    <input id="ridab" type="number">
+const views={
+apz(){
+  const year=today().slice(0,4),sum=l=>l.reduce((a,x)=>a+(x.cost||0),0);
+  const urgent=[...rem].sort((a,b)=>status(b).level-status(a).level);
+  return[scanSection(),h('section',{},head('Priminimai',btn('Pridėti',()=>editRem(),'s')),urgent.length?urgent.map(remItem):[empty('Susikurkite priminimus, ir knygelė parodys, kada artėja terminas.'),h('div',{class:'row'},['Variklio alyva ir filtras','Techninė apžiūra','Civilinis draudimas','Paskirstymo diržas','Stabdžių skystis'].map(t=>btn('+ '+t,()=>editRem(null,t),'s')))]),
+  h('section',{},h('h2',{},'Išlaidos'),h('div',{class:'stats'},h('div',{},h('b',{},eur(sum(svc.filter(x=>(x.date||'').startsWith(year))))),h('span',{class:'mute'},year+' m.')),h('div',{},h('b',{},eur(sum(svc))),h('span',{class:'mute'},'iš viso')),h('div',{},h('b',{},String(svc.length)),h('span',{class:'mute'},'įrašų')))),
+  h('section',{},h('h2',{},'Paskutiniai darbai'),svc.length?sortedSvc().slice(0,3).map(svcItem):empty('Įrašų dar nėra.'))]},
+srv(){
+  const box=h('div',{style:'display:flex;flex-direction:column;gap:10px'},svcList());
+  const s=h('input',{id:'q',type:'search',placeholder:'Ieškoti darbo ar detalės','aria-label':'Ieškoti'});s.value=q;s.oninput=()=>{q=s.value;box.replaceChildren(...svcList())};
+  return[h('section',{},h('h2',{},'Serviso istorija'),s,box)]},
+tech(){
+  const c=car(),sp=c.specs||{};
+  return[lookupSection(),...SPECS.map(([g,list])=>h('section',{},head(g,btn('Keisti',()=>editSpecs(g,list),'s')),h('dl',{},list.flatMap(([k,l])=>[h('dt',{},l),h('dd',{},sp[k]||'–')])))),
+  h('section',{},head('Savi laukai',btn('Pridėti',()=>editCustom(),'s')),(c.custom||[]).length?c.custom.map((x,i)=>row(()=>editCustom(i),h('strong',{},x.k+': '),x.v)):empty('Pvz., radijo kodas, saugiklių vietos, rakto baterija.'))]},
+pst(){return[h('section',{},head('Pastabos',btn('Pridėti',()=>editNote(),'p')),notes.length?notes.map(n=>row(()=>editNote(n),h('strong',{},n.title),h('div',{},n.text))):empty('Gedimų kodai, norimos modifikacijos, meistrų kontaktai ir kita.'))]}
+};
 
-    <label for="ridad">Dabartinė automobilio rida</label>
-    <input id="ridad" type="number">
+// ---- dokumentų skenavimas ----
+const DOC_NAMES={registration:'Registracijos liudijimas',inspection:'Techninė apžiūra',insurance:'Draudimas',invoice:'Sąskaita arba čekis',other:'Kitas dokumentas'};
+const SCAN_PROMPT=`You read photos of vehicle paperwork (Lithuanian, sometimes English or Russian). The photos show ONE document; several photos are its sides or pages. Decide the type and extract the data. Reply with ONLY one JSON object:
+{"type":"registration"|"inspection"|"insurance"|"invoice"|"other","plate":"","make":"","model":"","year":"","vin":"","engine_cc":"","power_kw":"","fuel":"","color":"","valid_until":"YYYY-MM-DD","date":"YYYY-MM-DD","odometer_km":0,"total_eur":0,"title":"","parts":"","note":""}
+Meaning: registration = vehicle registration certificate (registracijos liudijimas); inspection = technical inspection certificate or sticker (techninė apžiūra); insurance = insurance policy (draudimo polisas); invoice = repair or parts invoice or receipt; other = anything else.
+plate = registration number. year = year of manufacture or first registration. vin = 17 characters, uppercase, no spaces. engine_cc = displacement in cm3 (field P.1). power_kw = field P.2. fuel = fuel type in Lithuanian. valid_until = date the inspection or insurance expires. date = issue, service or invoice date. title = short Lithuanian name of what was done or of the document. parts = parts with part numbers, one per line. note = other useful facts in Lithuanian, at most 200 characters.
+Use "" or null for anything not on the document. Never guess. Dates on Lithuanian documents are day.month.year; output YYYY-MM-DD.
+Never output the owner's or holder's name, address, personal ID number or phone number. If the photos are unreadable or not a vehicle document, reply {"type":"other","title":"","note":"Dokumento perskaityti nepavyko"}.`;
+const T=(v,n=300)=>v==null?'':String(v).replace(/\s+/g,' ').trim().slice(0,n);
+const D=v=>/^\d{4}-\d{2}-\d{2}$/.test(String(v||''))?String(v):'';
+const N=v=>{const n=Number(v);return Number.isFinite(n)&&n>=0&&v!==''&&v!==null?n:null};
 
-    <button type="button" onclick="fun()">Apskaičiuoti</button>
+async function shrink(f){
+  try{
+    const b=await createImageBitmap(f,{imageOrientation:'from-image'});
+    const k=Math.min(1,1800/Math.max(b.width,b.height)),c=document.createElement('canvas');
+    c.width=Math.round(b.width*k);c.height=Math.round(b.height*k);c.getContext('2d').drawImage(b,0,0,c.width,c.height);
+    return await new Promise((ok,no)=>c.toBlob(x=>x?ok(x):no(),'image/jpeg',.88));
+  }catch(e){return f}
+}
+function scanError(e){
+  const m=$('msg');m.hidden=false;
+  const c=e&&e.code;
+  m.textContent=c==='rate_limited'?'Pasiektas bandymų limitas. Pabandykite vėliau.'
+   :c==='image_rejected'?'Nuotrauka netinka. Naudokite JPG arba PNG.'
+   :['not_granted','sampling_disabled','not_declared','images_unavailable','capability_disabled','capability_removed'].includes(c)?'Dokumentų skaitymas šioje paskyroje neleidžiamas.'
+   :['invalid_json','empty_completion','refused'].includes(c)?'Nepavyko perskaityti. Nufotografuokite iš arčiau ir be atspindžių.'
+   :'Nepavyko perskaityti dokumento. Bandykite dar kartą.';
+}
+async function scan(files){
+  const d=$('dlg'),ctl=new AbortController();
+  const stop=btn('Atšaukti',()=>d.close());
+  d.replaceChildren(h('div',{style:'display:flex;flex-direction:column;gap:12px'},h('h2',{},'Skaitomas dokumentas…'),h('p',{class:'mute'},'Gali užtrukti iki minutės. Pirmą kartą Claude paprašys leidimo.'),h('div',{},stop)));
+  d.onclose=()=>ctl.abort();d.showModal();$('msg').hidden=true;
+  let data;
+  try{
+    const blobs=await Promise.all(files.slice(0,3).map(shrink));
+    data=await sample.json(SCAN_PROMPT,{images:blobs,signal:ctl.signal});
+  }catch(e){d.onclose=null;if(d.open)d.close();if(!e||e.code!=='cancelled')scanError(e);return}
+  d.onclose=null;d.close();
+  if(!data||typeof data!=='object'||Array.isArray(data)){scanError({code:'invalid_json'});return}
+  review({
+    type:DOC_NAMES[data.type]?data.type:'other',plate:T(data.plate,20).toUpperCase(),make:T(data.make,40),model:T(data.model,60),year:T(data.year,4).replace(/\D/g,''),
+    vin:T(data.vin,17).toUpperCase().replace(/[^A-Z0-9]/g,''),engine_cc:T(data.engine_cc,6).replace(/\D/g,''),power_kw:T(data.power_kw,5).replace(/[^\d.,]/g,''),fuel:T(data.fuel,30),color:T(data.color,30),
+    valid_until:D(data.valid_until),date:D(data.date),odo:N(data.odometer_km),cost:N(data.total_eur),title:T(data.title,120),parts:T(data.parts,1000).replace(/\s*\n\s*/g,'\n'),note:T(data.note,300)});
+}
+function review(r){
+  const lead='Rasta: '+DOC_NAMES[r.type]+'. Patikrinkite ir pataisykite.';
+  if(r.type==='registration'){
+    form(lead,[['plate','Valstybinis numeris'],['make','Markė ir modelis'],['year','Metai'],['vin','VIN kodas'],['engine','Variklis'],['power','Galia, kW'],['fuel','Kuras'],['color','Spalva']],
+      {plate:r.plate,make:[r.make,r.model].filter(Boolean).join(' '),year:r.year,vin:r.vin,engine:r.engine_cc?r.engine_cc+' cm³':'',power:r.power_kw,fuel:r.fuel,color:r.color},
+      async v=>{const sp={};for(const k of ['make','year','vin','engine','power','fuel','color'])if(v[k])sp[k]=v[k];
+        const up={specs:{...(car().specs||{}),...sp}};if(v.plate)up.plate=v.plate;await carRef().update(up);tab='tech';render()});
+  }else if(r.type==='inspection'||r.type==='insurance'){
+    const ins=r.type==='inspection',name=ins?'Techninė apžiūra':'Civilinis draudimas';
+    form(lead,[['title','Priminimas','text','req'],['dueDate','Galioja iki','date','req'],...(ins?[['odo','Rida, km','number']]:[])],
+      {title:name,dueDate:r.valid_until,odo:r.odo},
+      async v=>{
+        const key=ins?'apžiūr':'draud',old=rem.find(x=>(x.title||'').toLowerCase().includes(key));
+        if(old)await sub('rem').doc(old.id).update({title:v.title,dueDate:v.dueDate});else await sub('rem').doc(uid()).set({title:v.title,dueDate:v.dueDate});
+        if(ins&&v.odo!=null)await bumpOdo(v.odo);
+      });
+  }else if(r.type==='invoice'){
+    form(lead,[['title','Darbas','text','req'],['cost','Kaina, €','number'],['odo','Rida, km','number'],['date','Data','date','req'],['cat','Kategorija','select',CATS],['parts','Dalys ir jų kodai','area'],['note','Pastabos','area']],
+      {title:r.title||'Sąskaita',cost:r.cost,odo:r.odo,date:r.date||today(),parts:r.parts,note:r.note},
+      async v=>{await sub('service').doc(uid()).set(v);await bumpOdo(v.odo)},null,{more:['cat','parts','note'],openMore:true});
+  }else{
+    form(lead,[['title','Antraštė','text','req'],['text','Tekstas','area']],{title:r.title||'Dokumentas',text:[r.note,r.valid_until&&'Galioja iki '+r.valid_until,r.date&&'Data '+r.date].filter(Boolean).join('\n')},
+      async v=>{await sub('notes').doc(uid()).set(v);tab='pst';render()});
+  }
+}
+function scanBtn(label,cls){
+  const input=h('input',{type:'file',accept:'image/*',multiple:'',hidden:''});
+  input.onchange=()=>{const f=[...input.files];input.value='';if(f.length)scan(f)};
+  return h('span',{},input,btn(label,()=>input.click(),cls));
+}
+function scanSection(){
+  if(!scanOk)return null;
+  return h('section',{},h('div',{class:'row between'},h('div',{style:'flex:1 1 200px'},h('strong',{},'Skenuoti dokumentą'),h('div',{class:'mute'},'Registracijos liudijimas, TA, draudimas ar sąskaita. Nufotografuokite, o laukai užsipildys patys. Nuotrauka neišsaugoma.')),scanBtn('📷 Fotografuoti','p')));
+}
 
-    <div id="ats"></div>
-  </div>
+// ---- duomenys pagal modelį ----
+const FOUND=[['oil','Variklio alyva'],['oilQty','Alyvos kiekis, l'],['coolant','Aušinimo skystis'],['brake','Stabdžių skystis'],['gearoil','Pavarų dėžės alyva'],['tyres','Padangų matmenys'],['pressure','Slėgis, bar'],['rims','Ratlankiai (PCD)'],['torque','Ratų varžtų momentas, Nm'],['battery','Akumuliatorius']];
+function lookup(){
+  const sp=car().specs||{};
+  const q=v=>[v.make,v.year,v.engine,v.power&&v.power+' kW',v.fuel].filter(Boolean).join(' ');
+  const f=h('a',{class:'linkbtn',target:'_blank',rel:'noopener'},'Ieškoti Google');
+  form('Duomenys pagal modelį',[['make','Markė ir modelis (pvz., Volvo V70)','text','req'],['year','Metai'],['engine','Variklis (pvz., 2.4 D5, 2435 cm³)'],['power','Galia, kW'],['fuel','Kuras'],['gearbox','Pavarų dėžė']],sp,
+    async v=>{const m={};for(const k in v)if(v[k])m[k]=v[k];await carRef().update({specs:{...sp,...m}});
+      if(searchOk)runLookup(v);else window.open('https://www.google.com/search?q='+encodeURIComponent(q(v)+' alyvos kiekis aušinimo skystis padangos'),'_blank','noopener')},null,
+    {submitLabel:searchOk?'Ieškoti ir užpildyti':'Ieškoti Google'});
+}
+async function runLookup(v){
+  const d=$('dlg'),ctl=new AbortController();
+  d.replaceChildren(h('div',{style:'display:flex;flex-direction:column;gap:12px'},h('h2',{},'Ieškoma informacijos…'),h('p',{class:'mute'},'Tai gali užtrukti iki poros minučių.'),btn('Atšaukti',()=>d.close())));
+  d.onclose=()=>ctl.abort();d.showModal();$('msg').hidden=true;
+  const desc=[v.make,v.year&&'year '+v.year,v.engine&&'engine '+v.engine,v.power&&v.power+' kW',v.fuel,v.gearbox&&'gearbox '+v.gearbox,car().specs?.vin&&'VIN '+car().specs.vin].filter(Boolean).join(', ');
+  const prompt=`You are filling in a vehicle's data sheet. Vehicle: ${desc}.
+Use web search to find the manufacturer's specifications for exactly this model, year and engine (owner's manual, manufacturer data, or reputable technical sources). Reply with ONLY one JSON object:
+{"oil":"viscosity and approval, e.g. 5W-30 ACEA C3","oilQty":"litres including filter","coolant":"type, spec and colour","brake":"DOT class","gearoil":"gearbox fluid spec and capacity, or sealed for life","tyres":"factory tyre sizes","pressure":"bar front / rear","rims":"bolt pattern, e.g. 5x108","torque":"wheel bolt torque in Nm","battery":"capacity and type","sources":["https://..."],"confidence":"high"|"medium"|"low","note":"Lithuanian, at most 200 characters: caveats such as differences between variants"}
+Rules: put only values you found in a source; use "" when not found. Never guess or average. If variants differ, give the one that matches the stated engine, otherwise say so in note. Keep values short.`;
+  let r;
+  try{r=await sample.json(prompt,{webSearch:true,signal:ctl.signal,modelTier:'default'})}
+  catch(e){d.onclose=null;if(d.open)d.close();if(!e||e.code!=='cancelled')scanError(e);return}
+  d.onclose=null;d.close();
+  if(!r||typeof r!=='object'||Array.isArray(r)){scanError({code:'invalid_json'});return}
+  const vals={};for(const[k]of FOUND)vals[k]=T(r[k],120);
+  const src=(Array.isArray(r.sources)?r.sources:[]).map(x=>String(x)).filter(x=>/^https:\/\//.test(x)).slice(0,5);
+  vals.src=[r.note&&T(r.note,200),...src].filter(Boolean).join('\n');
+  form('Rasta ('+({high:'aukšta',medium:'vidutinė',low:'žema'}[r.confidence]||'nežinoma')+' patikimumo). Patikrinkite pagal savininko vadovą prieš pildant skysčius.',[...FOUND.map(([k,l])=>[k,l]),['src','Šaltiniai ir pastabos','area']],vals,
+    async v=>{const m={};for(const[k]of FOUND)if(v[k])m[k]=v[k];
+      await carRef().update({specs:{...(car().specs||{}),...m}});
+      if(v.src)await sub('notes').doc(uid()).set({title:'Duomenų šaltiniai ('+(car().specs?.make||'modelis')+')',text:v.src});
+      tab='tech';render()});
+}
+function lookupSection(){
+  return h('section',{},h('div',{class:'row between'},h('div',{style:'flex:1 1 200px'},h('strong',{},'Užpildyti pagal modelį'),h('div',{class:'mute'},searchOk?'Raskite alyvos, skysčių, padangų ir kitus gamintojo duomenis pagal markę ir variklį. Tikrinkite pagal savininko vadovą.':'Įveskite modelį ir variklį, o atsidarys paieška su reikiamais duomenimis.')),btn('Pradėti',lookup,'p')));
+}
+function aboutBlock(){
+  return h('details',{},h('summary',{},'Apie programą'),h('p',{class:'mute'},'Jūsų įrašai matomi tik jums. Darykite atsarginę kopiją (apačioje), nes ištrynus duomenis ar pakeitus telefoną be jos viskas dingtų.'),h('p',{class:'mute'},'Duomenys iš dokumentų nuotraukų ar interneto gali būti netikslūs. Prieš keisdami alyvą, skysčius ar sprendimus dėl saugos patikrinkite savininko vadove.'));
+}
 
-  <script>
-    const ridab = document.getElementById("ridab");
-    const ridad = document.getElementById("ridad");
-
-    // Show saved values from cookies
-    function getCookie(name) {
-      return document.cookie.split('; ')
-        .find(c => c.startsWith(name + '='))?.split('=')[1] || '';
-    }
-    ridab.value = getCookie('ridab');
-
-    function fun() {
-      const buvusi = Number(ridab.value);
-      const dabar = Number(ridad.value);
-
-      // Save to cookies
-      document.cookie = 'ridab=' + buvusi + '; max-age=31536000; path=/';
-
-      document.getElementById("ats").textContent = dabar - buvusi;
-    }
-  </script>
-</body>
-</html>
+function restoreBtn(){
+  const input=h('input',{type:'file',accept:'.json,application/json',hidden:''});let text='';
+  const b=btn('Atkurti iš kopijos',async()=>{
+    if(!text){input.click();return}
+    try{window.store.load(text);$('msg').hidden=true}catch(e){$('msg').hidden=false;$('msg').textContent='Netinkamas kopijos failas.'}
+    text='';b.textContent='Atkurti iš kopijos'},'s');
+  input.onchange=async()=>{const f=input.files[0];if(!f)return;text=await f.text();input.value='';b.textContent='Pakeisti visus duomenis kopija?'};
+  return h('span',{},input,b);
+}
+function render(){
+  const app=$('app');
+  if(!loaded)return;
+  const c=car();
+  if(!c){app.replaceChildren(h('section',{},h('h1',{},'Serviso knygelė'),empty('Pridėkite automobilį ir pradėkite pildyti jo istoriją.'),h('div',{},btn('Pridėti automobilį',()=>editCar(),'p')),h('div',{},restoreBtn())));return}
+  const plates=h('div',{class:'row'},cars.map(x=>h('button',{type:'button',class:'plate','aria-pressed':String(x.id===carId),onclick:()=>select(x.id)},h('i',{},'LT'),h('span',{},x.plate||x.name))),btn('+ Automobilis',()=>editCar(),'s'));
+  const top=h('header',{class:'row between'},h('div',{},h('h1',{},c.name),h('div',{class:'mute'},c.odoAt?'Rida atnaujinta '+c.odoAt:'')),h('div',{},h('div',{},btn(c.odo!=null?km(c.odo):'Įvesti ridą',()=>form('Rida',[['odo','Dabartinė rida, km','number','req']],c,v=>carRef().update({odo:v.odo,odoAt:today()})),'odo')),h('div',{class:'row'},h('span',{class:'mute'},'Palieskite ridą, kad atnaujintumėte'),btn('Automobilio nustatymai',()=>editCar(c),'s'))));
+  const nav=h('nav',{role:'tablist',class:'bar'},[['apz','Apžvalga'],['srv','Istorija'],['tech','Duomenys'],['pst','Pastabos']].map(([k,l])=>h('button',{type:'button',role:'tab','aria-selected':String(tab===k),onclick:()=>{tab=k;render();scrollTo(0,0)}},l)));
+  const foot=downloads&&h('div',{class:'row'},h('span',{class:'mute'},'Atsarginė kopija:'),btn('Istorija (CSV)',()=>save('serviso_istorija.csv',csv()),'s'),btn('Viskas (JSON)',()=>save('serviso_knygele.json',window.store.dump()),'s'),restoreBtn());
+  const focused=document.activeElement&&document.activeElement.id==='q';
+  app.replaceChildren(h('div',{style:'display:flex;flex-direction:column;gap:16px'},plates,top,views[tab](),foot,aboutBlock(),nav,btn('+ Darbas',()=>editSvc(),'p fab')));
+  if(focused)$('q')?.focus();
+}
+function select(id){
+  unsubs.forEach(u=>u());unsubs=[];carId=id;svc=[];rem=[];notes=[];q='';
+  try{localStorage.setItem('car',id)}catch(e){}
+  const watch=(n,set)=>unsubs.push(sub(n).onSnapshot(s=>{set(s.docs.map(d=>({...d.data(),id:d.id})));render()},fail));
+  watch('service',v=>svc=v);watch('rem',v=>rem=v);watch('notes',v=>notes=v);render();
+}
+(async()=>{
+  try{db=await window.claude?.use('db')??null;downloads=await window.claude?.use('downloads')??null;const sm=await window.claude?.use('sample');if(typeof sm==='function'){sample=sm;const lm=await sm.limits().catch(()=>null);scanOk=!!lm?.images;searchOk=!!lm?.webSearch;render()}}catch(e){}
+  if(!db){$('app').replaceChildren(h('section',{},h('h2',{},'Serviso knygelė'),empty('Šiame rodinyje duomenų saugykla neprieinama. Atidarykite puslapį prisijungę prie claude.ai.')));return}
+  const slow=setTimeout(()=>{if(!loaded){$('msg').hidden=false;$('msg').textContent='Duomenys dar nepasiekiami. Patikrinkite internetą.'}},10000);
+  db.collection('cars').onSnapshot(s=>{
+    if(s.empty&&s.metadata.fromCache)return;
+    loaded=true;clearTimeout(slow);$('msg').hidden=true;
+    cars=s.docs.map(d=>({...d.data(),id:d.id}));
+    if(!car()){let w;try{w=localStorage.getItem('car')}catch(e){}const n=cars.find(c=>c.id===w)||cars[0];if(n){select(n.id);return}carId=null;unsubs.forEach(u=>u());unsubs=[]}
+    render();
+  },e=>{clearTimeout(slow);fail(e)});
+})();
+</script>
+</body></html>
