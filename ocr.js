@@ -35,12 +35,13 @@ function dates(t){
   return out;
 }
 function findVin(t){
-  const lines=t.toUpperCase().split(/\n/);
-  for(const raw of lines){
-    const s=raw.replace(/[^A-Z0-9]/g,'');
-    for(let i=0;i+17<=s.length;i++){
-      const c=s.slice(i,i+17).replace(/[OQ]/g,'0').replace(/I/g,'1');
-      if(/^[A-HJ-NPR-Z0-9]{17}$/.test(c)&&/\d/.test(c)&&/[A-Z]/.test(c)&&/^[A-Z0-9]{3}/.test(c)&&/\d{4}$/.test(c))return c;
+  const ok=c=>/^[A-HJ-NPR-Z0-9]{17}$/.test(c)&&/\d/.test(c)&&/[A-Z]/.test(c)&&/\d{4}$/.test(c);
+  const fix=x=>x.replace(/[OQ]/g,'0').replace(/I/g,'1');
+  for(const raw of t.toUpperCase().split(/\n/)){
+    const tk=raw.split(/\s+/).map(x=>x.replace(/[^A-Z0-9]/g,'')).filter(Boolean);
+    for(let i=0;i<tk.length;i++){
+      if(tk[i].length===17&&ok(fix(tk[i])))return fix(tk[i]);
+      if(i+1<tk.length&&tk[i].length+tk[i+1].length===17&&/\d/.test(tk[i])&&/\d/.test(tk[i+1])&&ok(fix(tk[i]+tk[i+1])))return fix(tk[i]+tk[i+1]);
     }
   }
   return '';
