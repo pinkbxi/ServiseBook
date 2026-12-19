@@ -11,5 +11,6 @@ Visi įrašai saugomi tik kliento telefone (naršyklės saugykloje). Serveris du
 Naršyklės duomenų išvalymas ištrina įrašus, todėl programoje yra „Atsarginė kopija“ ir „Atkurti iš kopijos“.
 
 ## Ribos
-- Dokumentų nuotraukų skaitymas ir automatinis duomenų paieškos pildymas reikalauja Claude, todėl šioje versijoje jų nėra. Yra nuoroda į paiešką internete.
+- Dokumentų nuotraukas skaito pats telefonas (atvira biblioteka Tesseract, kalbos duomenys ir kodas yra aplanke `ocr/`). Tai nemokama ir nesiunčia nuotraukų niekur, bet mažiau tikslu nei skaitymas Claude: visada patikrinkite laukus.
+- Duomenų pildymas pagal modelį šioje versijoje atidaro paiešką internete.
 - Techniniai duomenys iš interneto gali būti netikslūs. Prieš keičiant alyvą ar skysčius reikia patikrinti savininko vadove.

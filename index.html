@@ -72,6 +72,7 @@ details>label{margin-top:10px}
 <main><p id="msg" role="alert" hidden></p><div id="app"><section><h2>Serviso knygelė</h2><p class="mute">Kraunami duomenys…</p></section></div></main>
 <dialog id="dlg"></dialog>
 <div id="toast" role="status" hidden></div>
+<script src="ocr.js"></script>
 <script>
 // vietinė saugykla telefone
 (()=>{
@@ -260,12 +261,12 @@ function scanError(e){
 async function scan(files){
   const d=$('dlg'),ctl=new AbortController();
   const stop=btn('Atšaukti',()=>d.close());
-  d.replaceChildren(h('div',{style:'display:flex;flex-direction:column;gap:12px'},h('h2',{},'Skaitomas dokumentas…'),h('p',{class:'mute'},'Gali užtrukti iki minutės. Pirmą kartą Claude paprašys leidimo.'),h('div',{},stop)));
+  d.replaceChildren(h('div',{style:'display:flex;flex-direction:column;gap:12px'},h('h2',{},'Skaitomas dokumentas…'),h('p',{class:'mute'},(sample?'Gali užtrukti iki minutės. Pirmą kartą Claude paprašys leidimo.':'Gali užtrukti iki minutės. Pirmą kartą atsisiunčiami kalbos duomenys (apie 6 MB).')),h('div',{},stop)));
   d.onclose=()=>ctl.abort();d.showModal();$('msg').hidden=true;
   let data;
   try{
     const blobs=await Promise.all(files.slice(0,3).map(shrink));
-    data=await sample.json(SCAN_PROMPT,{images:blobs,signal:ctl.signal});
+    data=sample?await sample.json(SCAN_PROMPT,{images:blobs,signal:ctl.signal}):await window.localOcr(blobs,ctl.signal);
   }catch(e){d.onclose=null;if(d.open)d.close();if(!e||e.code!=='cancelled')scanError(e);return}
   d.onclose=null;d.close();
   if(!data||typeof data!=='object'||Array.isArray(data)){scanError({code:'invalid_json'});return}
@@ -420,6 +421,7 @@ function select(id){
 }
 (async()=>{
   try{db=await window.claude?.use('db')??null;downloads=await window.claude?.use('downloads')??null;const sm=await window.claude?.use('sample');if(typeof sm==='function'){sample=sm;const lm=await sm.limits().catch(()=>null);scanOk=!!lm?.images;searchOk=!!lm?.webSearch;render()}}catch(e){}
+  if(!sample&&typeof window.localOcr==='function')scanOk=true;
   if(!db){$('app').replaceChildren(h('section',{},h('h2',{},'Serviso knygelė'),empty('Šiame rodinyje duomenų saugykla neprieinama. Atidarykite puslapį prisijungę prie claude.ai.')));return}
   const slow=setTimeout(()=>{if(!loaded){$('msg').hidden=false;$('msg').textContent='Duomenys dar nepasiekiami. Patikrinkite internetą.'}},10000);
   db.collection('cars').onSnapshot(s=>{
