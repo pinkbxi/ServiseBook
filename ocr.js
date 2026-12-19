@@ -67,7 +67,17 @@ function findVin(t){
   return '';
 }
 const FUEL={benz:'Benzinas',dyz:'Dyzelinas',dizel:'Dyzelinas',diesel:'Dyzelinas',petrol:'Benzinas',elektr:'Elektra',hibr:'Hibridas',dujos:'Dujos',lpg:'Dujos'};
-function field(t,code,pat){const m=t.match(new RegExp('(?:^|[\\s|])'+code+'\\s*[.:)\\-]?\\s*'+pat,'im'));return m?m[1].trim():''}
+function field(t,code,pat){const m=t.match(new RegExp('(?:^|[^A-Za-z0-9])'+code+'\\s*[.:)\\-]?\\s*'+pat,'im'));return m?m[1].trim():''}
+
+const MAKES=['Volvo','BMW','Audi','Volkswagen','Opel','Ford','Toyota','Honda','Mercedes-Benz','Škoda','Renault','Peugeot','Citroën','Fiat','Nissan','Mazda','Hyundai','Kia','Seat','Saab','Lexus','Subaru','Suzuki','Mitsubishi','Mini','Land Rover','Jaguar','Porsche','Dacia','Chevrolet','Chrysler','Jeep','Alfa Romeo','Lancia','Smart'];
+const WMI={YV1:'Volvo',YV4:'Volvo',YV2:'Volvo',WBA:'BMW',WBS:'BMW',WBY:'BMW',WAU:'Audi',WUA:'Audi',WVW:'Volkswagen',WV1:'Volkswagen',WV2:'Volkswagen',WVG:'Volkswagen',W0L:'Opel',W0V:'Opel',WF0:'Ford',WDB:'Mercedes-Benz',WDD:'Mercedes-Benz',WDC:'Mercedes-Benz',WDF:'Mercedes-Benz',TMB:'Škoda',VF1:'Renault',VF3:'Peugeot',VF7:'Citroën',ZFA:'Fiat',VSS:'Seat',JHM:'Honda',JTD:'Toyota',SB1:'Toyota',JN1:'Nissan',JMZ:'Mazda',KMH:'Hyundai',KNA:'Kia',KND:'Kia',YS3:'Saab',SAL:'Land Rover',SAJ:'Jaguar',WP0:'Porsche',UU1:'Dacia',VNK:'Toyota',JF1:'Subaru',TSM:'Suzuki'};
+const lev=(a,b)=>{const m=[...Array(a.length+1)].map((_,i)=>[i,...Array(b.length).fill(0)]);for(let j=1;j<=b.length;j++)m[0][j]=j;for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)m[i][j]=Math.min(m[i-1][j]+1,m[i][j-1]+1,m[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return m[a.length][b.length]};
+function makeOf(raw,vin){
+  const toks=String(raw||'').toLowerCase().replace(/[^a-ząčęėįšųūž\- ]/g,' ').split(/\s+/).filter(x=>x.length>=3);
+  for(const mk of MAKES){const n=mk.toLowerCase().replace(/[^a-zšë]/g,'');for(const tk of toks){if(lev(tk,n)<=(n.length>=5?1:0))return mk}}
+  return (vin&&WMI[vin.slice(0,3)])||'';
+}
+const COLORS=[['mėlyn','Mėlyna'],['juod','Juoda'],['balt','Balta'],['pilk','Pilka'],['raudon','Raudona'],['žal','Žalia'],['sidabr','Sidabrinė'],['geltoni','Geltona'],['rud','Ruda'],['violet','Violetinė'],['oranž','Oranžinė']];
 function parse(text){
   const t=text.replace(/\r/g,'');
   const low=t.toLowerCase();
@@ -80,12 +90,13 @@ function parse(text){
   const isReg=/registracijos\s+liudijim|registration\s+cert|\bD\s?\.\s?1\b/i.test(t)||(vin&&/\bP\s?\.\s?[12]\b/i.test(t));
   if(isReg){
     r.type='registration';
-    r.make=field(t,'D\\s?\\.?\\s?1','([A-ZĄČĘĖĮŠŲŪŽa-z][A-Za-zĄČĘĖĮŠŲŪŽąčęėįšųūž0-9\\- ]{1,20})').replace(/\s+\S{0,2}$/,'');
-    r.model=field(t,'D\\s?\\.?\\s?2','([A-Za-zĄČĘĖĮŠŲŪŽąčęėįšųūž0-9][A-Za-zĄČĘĖĮŠŲŪŽąčęėįšųūž0-9\\- ]{0,25})');
-    r.engine_cc=(field(t,'P\\s?\\.?\\s?1','(\\d{3,5})')||'');
-    r.power_kw=(field(t,'P\\s?\\.?\\s?2','(\\d{2,3})')||'');
-    const f=field(t,'P\\s?\\.?\\s?3','([A-Za-ząčęėįšųūž]{3,20})').toLowerCase();
-    for(const k in FUEL)if(f.startsWith(k)||low.includes('p.3 '+k)){r.fuel=FUEL[k];break}
+    const d1=field(t,'D\\s?\\.?\\s?1(?!\\d)','([A-Za-zĄČĘĖĮŠŲŪŽąčęėįšųūž][A-Za-zĄČĘĖĮŠŲŪŽąčęėįšųūž0-9\\- ]{1,20})');
+    r.make=makeOf(d1,vin)||makeOf(low,vin);
+    r.model=field(t,'D\\s?\\.?\\s?3(?!\\d)','([A-Za-z0-9ĄČĘĖĮŠŲŪŽąčęėįšųūž][A-Za-z0-9ĄČĘĖĮŠŲŪŽąčęėįšųūž\\- ]{0,20})').replace(/\s+/g,' ').trim();
+    r.engine_cc=field(t,'P\\s?\\.?\\s?1(?!\\d)','(\\d{3,5})')||(t.match(/P\s?\.\s*\n\s*(\d{3,4})\b/)||[])[1]||'';
+    r.power_kw=field(t,'P\\s?\\.?\\s?2(?!\\d)','(\\d{2,3})')||'';
+    for(const k in FUEL)if(low.includes(k)){r.fuel=FUEL[k];break}
+    for(const[k,v]of COLORS)if(low.includes(k)){r.color=v;break}
     const b=field(t,'B','(\\d{1,2}[.\\-/]\\d{1,2}[.\\-/]\\d{4}|\\d{4}[.\\-/]\\d{1,2}[.\\-/]\\d{1,2})');
     const by=b&&b.match(/\d{4}/);r.year=by?by[0]:'';
     if(!r.year&&ds.length){r.year=ds.map(x=>x.d.slice(0,4)).sort()[0]}
