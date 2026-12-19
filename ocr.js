@@ -9,6 +9,21 @@ async function prep(blob){
   const g=c.getContext('2d');g.filter='grayscale(1) contrast(1.35)';g.drawImage(b,0,0,c.width,c.height);
   return c;
 }
+function binarize(src){
+  const w=src.width,h=src.height,c=document.createElement('canvas');c.width=w;c.height=h;
+  const g=c.getContext('2d');g.drawImage(src,0,0);
+  const im=g.getImageData(0,0,w,h),d=im.data,gray=new Uint8Array(w*h);
+  for(let i=0;i<w*h;i++)gray[i]=d[i*4];
+  const I=new Float64Array((w+1)*(h+1));
+  for(let y=0;y<h;y++){let row=0;for(let x=0;x<w;x++){row+=gray[y*w+x];I[(y+1)*(w+1)+x+1]=I[y*(w+1)+x+1]+row}}
+  const r=Math.max(12,Math.round(Math.min(w,h)/40));
+  for(let y=0;y<h;y++){const y0=Math.max(0,y-r),y1=Math.min(h,y+r+1);
+    for(let x=0;x<w;x++){const x0=Math.max(0,x-r),x1=Math.min(w,x+r+1);
+      const sum=I[y1*(w+1)+x1]-I[y0*(w+1)+x1]-I[y1*(w+1)+x0]+I[y0*(w+1)+x0];
+      const mean=sum/((x1-x0)*(y1-y0)),v=gray[y*w+x]>mean*0.88?255:0,o=(y*w+x)*4;
+      d[o]=d[o+1]=d[o+2]=v;d[o+3]=255}}
+  g.putImageData(im,0,0);return c;
+}
 async function readText(blobs,signal){
   if(!window.Tesseract){loading=loading||load('ocr/tesseract.min.js');await loading}
   let worker=null;
@@ -19,8 +34,13 @@ async function readText(blobs,signal){
     let out='';
     for(const b of blobs){
       if(signal&&signal.aborted)throw{code:'cancelled'};
-      const {data}=await worker.recognize(await prep(b));
-      out+=data.text+'\n';
+      const a=await prep(b);
+      await worker.setParameters({tessedit_pageseg_mode:'3'});
+      const r1=await worker.recognize(a);
+      await worker.setParameters({tessedit_pageseg_mode:'11'});
+      const r2=await worker.recognize(binarize(a));
+      const seen=new Set();
+      out+=(r1.data.text+'\n'+r2.data.text).split('\n').filter(l=>{const k=l.trim();if(!k||seen.has(k))return false;seen.add(k);return true}).join('\n')+'\n';
     }
     return out;
   }catch(e){if(signal&&signal.aborted)throw{code:'cancelled'};throw e&&e.code?e:{code:'upstream_error'}}
@@ -106,6 +126,6 @@ function parse(text){
   r.note=t.replace(/\s+/g,' ').trim().slice(0,200);
   return r;
 }
-window.localOcr=async(blobs,signal)=>parse(await readText(blobs,signal));
+window.localOcr=async(blobs,signal)=>{const text=await readText(blobs,signal);const o=parse(text);o._text=text;return o};
 window.__ocrParse=parse;
 })();
