@@ -73,6 +73,7 @@ details>label{margin-top:10px}
 <dialog id="dlg"></dialog>
 <div id="toast" role="status" hidden></div>
 <script src="ocr.js"></script>
+<script src="ai.js"></script>
 <script>
 // vietinė saugykla telefone
 (()=>{
@@ -92,7 +93,7 @@ const col=p=>({
 });
 window.addEventListener('storage',()=>{read();L.forEach(f=>f())});
 window.store={dump:()=>JSON.stringify({app:KEY,data:S},null,2),load(text){const o=JSON.parse(text);if(o.app!==KEY||!o.data||!Object.entries(o.data).every(([k,v])=>k.startsWith('cars/')&&v&&typeof v==='object'))throw new Error('format');commit(o.data)}};
-window.claude={use:async n=>n==='db'?{collection:col}:n!=='downloads'?null:{save:async({filename,data})=>{const u=URL.createObjectURL(new Blob([data],{type:filename.endsWith('.ics')?'text/calendar':filename.endsWith('.csv')?'text/csv':'application/json'}));const a=document.createElement('a');a.href=u;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1e4)}}};
+window.claude={use:async n=>n==='db'?{collection:col}:n==='sample'?window.aiSample:n!=='downloads'?null:{save:async({filename,data})=>{const u=URL.createObjectURL(new Blob([data],{type:filename.endsWith('.ics')?'text/calendar':filename.endsWith('.csv')?'text/csv':'application/json'}));const a=document.createElement('a');a.href=u;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1e4)}}};
 try{navigator.storage?.persist?.()}catch(e){}
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
 })();
@@ -252,7 +253,7 @@ async function shrink(f){
 function scanError(e){
   const m=$('msg');m.hidden=false;
   const c=e&&e.code;
-  m.textContent=c==='rate_limited'?'Pasiektas bandymų limitas. Pabandykite vėliau.'
+  m.textContent=c==='bad_key'?'AI raktas netinka arba neturi teisių. Patikrinkite „Išmanusis režimas“ nustatymus.':c==='bad_model'?'Nurodytas AI modelis nerastas. Nustatymuose palikite modelio lauką tuščią.':c==='rate_limited'?'Pasiektas bandymų limitas. Pabandykite vėliau.'
    :c==='image_rejected'?'Nuotrauka netinka. Naudokite JPG arba PNG.'
    :['not_granted','sampling_disabled','not_declared','images_unavailable','capability_disabled','capability_removed'].includes(c)?'Dokumentų skaitymas šioje paskyroje neleidžiamas.'
    :['invalid_json','empty_completion','refused'].includes(c)?'Nepavyko perskaityti. Nufotografuokite iš arčiau ir be atspindžių.'
@@ -261,11 +262,12 @@ function scanError(e){
 async function scan(files){
   const d=$('dlg'),ctl=new AbortController();
   const stop=btn('Atšaukti',()=>d.close());
-  d.replaceChildren(h('div',{style:'display:flex;flex-direction:column;gap:12px'},h('h2',{},'Skaitomas dokumentas…'),h('p',{class:'mute'},(sample?'Gali užtrukti iki minutės. Pirmą kartą Claude paprašys leidimo.':'Gali užtrukti iki minutės. Pirmą kartą atsisiunčiami kalbos duomenys (apie 6 MB).')),h('div',{},stop)));
-  d.onclose=()=>ctl.abort();d.showModal();$('msg').hidden=true;
+  d.replaceChildren(h('div',{style:'display:flex;flex-direction:column;gap:12px'},h('h2',{},'Skaitomas dokumentas…'),h('p',{class:'mute'},(sample?(sample.provider?'Siunčiama į '+(sample.provider==='gemini'?'Google Gemini':'Claude')+'. Gali užtrukti iki minutės.':'Gali užtrukti iki minutės. Pirmą kartą Claude paprašys leidimo.'):'Gali užtrukti iki minutės. Pirmą kartą atsisiunčiami kalbos duomenys (apie 6 MB).')),h('div',{},stop)));
+  d.onclose=()=>{if(!d.open)ctl.abort()};d.showModal();$('msg').hidden=true;
   let data;
   try{
-    data=sample?await sample.json(SCAN_PROMPT,{images:await Promise.all(files.slice(0,3).map(shrink)),signal:ctl.signal}):await window.localOcr(files.slice(0,3),ctl.signal,(i,n)=>{const p=d.querySelector('.mute');if(p)p.textContent='Skaitoma telefone: '+i+' iš '+n+' perėjimų. Tai gali užtrukti iki 2 minučių.'});
+    const local=()=>window.localOcr(files.slice(0,3),ctl.signal,(i,n)=>{const p=d.querySelector('.mute');if(p)p.textContent='Skaitoma telefone: '+i+' iš '+n+' perėjimų. Tai gali užtrukti iki 2 minučių.'});
+    data=sample?await sample.json(SCAN_PROMPT,{images:await Promise.all(files.slice(0,3).map(shrink)),signal:ctl.signal}).catch(e=>{if(e&&e.code!=='cancelled'&&typeof window.localOcr==='function'&&!['bad_key','bad_model'].includes(e.code))return local();throw e}):await window.localOcr(files.slice(0,3),ctl.signal,(i,n)=>{const p=d.querySelector('.mute');if(p)p.textContent='Skaitoma telefone: '+i+' iš '+n+' perėjimų. Tai gali užtrukti iki 2 minučių.'});
   }catch(e){d.onclose=null;if(d.open)d.close();if(!e||e.code!=='cancelled')scanError(e);return}
   d.onclose=null;d.close();
   if(!data||typeof data!=='object'||Array.isArray(data)){scanError({code:'invalid_json'});return}
@@ -307,7 +309,7 @@ function review(r){
 async function scanVin(files){
   const d=$('dlg'),ctl=new AbortController();
   d.replaceChildren(h('div',{style:'display:flex;flex-direction:column;gap:12px'},h('h2',{},'Skaitomas VIN…'),h('p',{class:'mute'},'Nufotografuokite vien kodą arba jo eilutę dokumente. Pirmą kartą atsisiunčiami kalbos duomenys.'),btn('Atšaukti',()=>d.close())));
-  d.onclose=()=>ctl.abort();d.showModal();$('msg').hidden=true;
+  d.onclose=()=>{if(!d.open)ctl.abort()};d.showModal();$('msg').hidden=true;
   let r;
   try{r=await window.localVin(files.slice(0,3),ctl.signal)}
   catch(e){d.onclose=null;if(d.open)d.close();if(!e||e.code!=='cancelled')scanError(e);return}
@@ -344,7 +346,7 @@ function lookup(){
 async function runLookup(v){
   const d=$('dlg'),ctl=new AbortController();
   d.replaceChildren(h('div',{style:'display:flex;flex-direction:column;gap:12px'},h('h2',{},'Ieškoma informacijos…'),h('p',{class:'mute'},'Tai gali užtrukti iki poros minučių.'),btn('Atšaukti',()=>d.close())));
-  d.onclose=()=>ctl.abort();d.showModal();$('msg').hidden=true;
+  d.onclose=()=>{if(!d.open)ctl.abort()};d.showModal();$('msg').hidden=true;
   const desc=[v.make,v.year&&'year '+v.year,v.engine&&'engine '+v.engine,v.power&&v.power+' kW',v.fuel,v.gearbox&&'gearbox '+v.gearbox,car().specs?.vin&&'VIN '+car().specs.vin].filter(Boolean).join(', ');
   const prompt=`You are filling in a vehicle's data sheet. Vehicle: ${desc}.
 Use web search to find the manufacturer's specifications for exactly this model, year and engine (owner's manual, manufacturer data, or reputable technical sources). Reply with ONLY one JSON object:
@@ -430,7 +432,7 @@ function render(){
   const nav=h('nav',{role:'tablist',class:'bar'},[['apz','Apžvalga'],['srv','Istorija'],['tech','Duomenys'],['pst','Pastabos']].map(([k,l])=>h('button',{type:'button',role:'tab','aria-selected':String(tab===k),onclick:()=>{tab=k;render();scrollTo(0,0)}},l)));
   const foot=downloads&&h('div',{class:'row'},h('span',{class:'mute'},'Atsarginė kopija:'),btn('Istorija (CSV)',()=>save('serviso_istorija.csv',csv()),'s'),btn('Viskas (JSON)',()=>save('serviso_knygele.json',window.store.dump()),'s'),restoreBtn());
   const focused=document.activeElement&&document.activeElement.id==='q';
-  app.replaceChildren(h('div',{style:'display:flex;flex-direction:column;gap:16px'},plates,top,views[tab](),foot,aboutBlock(),nav,btn('+ Darbas',()=>editSvc(),'p fab')));
+  app.replaceChildren(h('div',{style:'display:flex;flex-direction:column;gap:16px'},plates,top,views[tab](),foot,aboutBlock(),typeof window.aiSettings==='function'?window.aiSettings(h,btn):null,nav,btn('+ Darbas',()=>editSvc(),'p fab')));
   if(focused)$('q')?.focus();
 }
 function select(id){
