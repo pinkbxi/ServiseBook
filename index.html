@@ -265,8 +265,7 @@ async function scan(files){
   d.onclose=()=>ctl.abort();d.showModal();$('msg').hidden=true;
   let data;
   try{
-    const blobs=await Promise.all(files.slice(0,3).map(shrink));
-    data=sample?await sample.json(SCAN_PROMPT,{images:blobs,signal:ctl.signal}):await window.localOcr(blobs,ctl.signal);
+    data=sample?await sample.json(SCAN_PROMPT,{images:await Promise.all(files.slice(0,3).map(shrink)),signal:ctl.signal}):await window.localOcr(files.slice(0,3),ctl.signal,(i,n)=>{const p=d.querySelector('.mute');if(p)p.textContent='Skaitoma telefone: '+i+' iš '+n+' perėjimų. Tai gali užtrukti iki 2 minučių.'});
   }catch(e){d.onclose=null;if(d.open)d.close();if(!e||e.code!=='cancelled')scanError(e);return}
   d.onclose=null;d.close();
   if(!data||typeof data!=='object'||Array.isArray(data)){scanError({code:'invalid_json'});return}
@@ -275,6 +274,7 @@ async function scan(files){
     type:DOC_NAMES[data.type]?data.type:'other',plate:T(data.plate,20).toUpperCase(),make:T(data.make,40),model:T(data.model,60),year:T(data.year,4).replace(/\D/g,''),
     vin:T(data.vin,17).toUpperCase().replace(/[^A-Z0-9]/g,''),engine_cc:T(data.engine_cc,6).replace(/\D/g,''),power_kw:T(data.power_kw,5).replace(/[^\d.,]/g,''),fuel:T(data.fuel,30),color:T(data.color,30),
     valid_until:D(data.valid_until),date:D(data.date),odo:N(data.odometer_km),cost:N(data.total_eur),title:T(data.title,120),parts:T(data.parts,1000).replace(/\s*\n\s*/g,'\n'),note:T(data.note,300)});
+  const un=Array.isArray(data._unsure)?data._unsure.map(x=>T(x,40)).filter(Boolean):[];if(un.length){const f=$('dlg').querySelector('form');if(f)f.append(h('p',{class:'mute warn'},'Ypač patikrinkite: '+un.join(', ')+'. Šiuos laukus telefonas perskaitė nevienodai arba nerado.'))}
   const vc=data._vinCheck;if(vc){const f=$('dlg').querySelector('form');if(f)f.append(h('p',{class:vc.agree>=2?'mute ok':'mute warn'},vc.agree>=2?'VIN patikrintas: '+vc.agree+' iš '+vc.total+' skaitymų sutampa.':'VIN nepatikimas (sutampa tik '+vc.agree+' iš '+vc.total+'). Palyginkite su dokumentu.'))}
   if(rawText){const f=$('dlg').querySelector('form');if(f){const ta=h('textarea',{readonly:'',style:'min-height:140px;font-size:13px'});ta.value=rawText;f.append(h('details',{},h('summary',{},'Perskaitytas tekstas (jei laukai tušti)'),ta))}}
 }
@@ -309,7 +309,7 @@ async function scanVin(files){
   d.replaceChildren(h('div',{style:'display:flex;flex-direction:column;gap:12px'},h('h2',{},'Skaitomas VIN…'),h('p',{class:'mute'},'Nufotografuokite vien kodą arba jo eilutę dokumente. Pirmą kartą atsisiunčiami kalbos duomenys.'),btn('Atšaukti',()=>d.close())));
   d.onclose=()=>ctl.abort();d.showModal();$('msg').hidden=true;
   let r;
-  try{r=await window.localVin(await Promise.all(files.slice(0,3).map(shrink)),ctl.signal)}
+  try{r=await window.localVin(files.slice(0,3),ctl.signal)}
   catch(e){d.onclose=null;if(d.open)d.close();if(!e||e.code!=='cancelled')scanError(e);return}
   d.onclose=null;d.close();
   if(!r){const m=$('msg');m.hidden=false;m.textContent='VIN nerastas. Nufotografuokite kodą iš arčiau ir be atspindžių.';return}
