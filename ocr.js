@@ -47,8 +47,9 @@ const nearVin=t=>{const tk=String(t).toUpperCase().split(/\s+/).map(x=>x.replace
   return tk.some((x,i)=>(x.length>=13&&x.length<=19&&ok(x))||(i+1<tk.length&&x.length+tk[i+1].length>=15&&x.length+tk[i+1].length<=19&&ok(x+tk[i+1])))};
 function vote(c){
   c=c.filter(x=>x&&x.length===17);if(!c.length)return null;
+  const all=c.length,known=c.filter(x=>WMI[x.slice(0,3)]);if(known.length)c=known;
   let vin='';for(let i=0;i<17;i++){const n={};for(const x of c)n[x[i]]=(n[x[i]]||0)+1;vin+=Object.entries(n).sort((a,b)=>b[1]-a[1])[0][0]}
-  return{vin,agree:c.filter(x=>x===vin).length,total:c.length};
+  return{vin,agree:c.filter(x=>x===vin).length,total:all};
 }
 // papildomi skaitymai vien VIN eilutei: iškirpta, padidinta, su leidžiamų simbolių sąrašu
 async function vinCheck(worker,a,first){
@@ -96,12 +97,12 @@ const EXTRACT={
   R:t=>{const m=t.match(/(?:^|\s)R\s+([A-ZĄČĘĖĮŠŲŪŽ]{3,})/);return m?m[1].toLowerCase():''}
 };
 const ZWL=AZ+DIG+'ĄČĘĖĮŠŲŪŽ.-/ ';
-async function zonal(worker,a,datas){
+async function zonal(worker,a,datas,need){
   const jobs=[];
   for(const data of datas)for(const line of (data.lines||[])){
     const ws=line.words||[];
     for(let i=0;i<ws.length;i++){
-      const k=labelOf(ws[i].text);if(!k)continue;
+      const k=labelOf(ws[i].text);if(!k||(need&&!need.has(k)))continue;
       if((k==='A'||k==='B'||k==='R')&&i>0&&(ws[i].bbox.x0-ws[i-1].bbox.x1)<(ws[i].bbox.y1-ws[i].bbox.y0)*1.5)continue;
       const lh=Math.max(8,ws[i].bbox.y1-ws[i].bbox.y0);
       let box=null,prev=ws[i],got=0;
@@ -118,8 +119,8 @@ async function zonal(worker,a,datas){
   }
   const per={};
   try{
-    for(const j of jobs.slice(0,24)){
-      if(per[j.k]&&per[j.k].filter(Boolean).length>=5)continue;
+    for(const j of jobs.slice(0,16)){
+      if(per[j.k]&&per[j.k].filter(Boolean).length>=3)continue;
       const F=FIELDS[j.k],sc=Math.max(1.5,Math.min(5,48/j.lh)),c=crop(a,j.box,sc);
       await worker.setParameters({tessedit_char_whitelist:F.wl,tessedit_pageseg_mode:'7'});
       const soft=(()=>{const t=document.createElement('canvas');t.width=Math.max(1,c.width>>1);t.height=Math.max(1,c.height>>1);t.getContext('2d').drawImage(c,0,0,t.width,t.height);const u=document.createElement('canvas');u.width=c.width;u.height=c.height;const g=u.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(t,0,0,u.width,u.height);return u})();
@@ -138,39 +139,48 @@ async function zonal(worker,a,datas){
   }
   return found;
 }
+// skaitymo „variklis“ paleidžiamas vieną kartą ir laikomas atmintyje, kad kitas skenavimas prasidėtų iškart
+let wk=null;
 async function withWorker(signal,fn){
   if(!window.Tesseract){loading=loading||load('ocr/tesseract.min.js');await loading}
-  let worker=null;
-  const stop=()=>{try{worker&&worker.terminate()}catch(e){}};
-  signal&&signal.addEventListener('abort',stop);
-  try{
-    worker=await Tesseract.createWorker('lit',1,{workerPath:'ocr/worker.min.js',corePath:'ocr/',langPath:'ocr/',gzip:true,workerBlobURL:false});
-    return await fn(worker);
-  }catch(e){if(signal&&signal.aborted)throw{code:'cancelled'};throw e&&e.code?e:{code:'upstream_error'}}
-  finally{stop()}
+  if(!wk)wk=Tesseract.createWorker('lit',1,{workerPath:'ocr/worker.min.js',corePath:'ocr/',langPath:'ocr/',gzip:true,workerBlobURL:false}).catch(e=>{wk=null;throw e});
+  let worker;
+  const kill=()=>{const w=wk;wk=null;if(w)w.then(x=>x.terminate()).catch(()=>{})};
+  signal&&signal.addEventListener('abort',kill);
+  try{worker=await wk;return await fn(worker)}
+  catch(e){if(signal&&signal.aborted)throw{code:'cancelled'};kill();throw e&&e.code?e:{code:'upstream_error'}}
+  finally{signal&&signal.removeEventListener('abort',kill)}
 }
-// kiekviena nuotrauka skaitoma keliais masteliais (sumažinus nuotrauką, apsauginis fono raštas tampa mažiau trukdantis), rezultatai balsuojami
-const VARIANTS=[1500,1800,0];
+const SIGNAL_RE=/registracij|liudijim|regitra|\bD[.,]\s?[13]\b|\bP[.,]\s?[123]\b|dyzel|benzin/i;
 async function readText(blobs,signal,progress){
   return withWorker(signal,async worker=>{
-    const runs=[],votes=[];let step=0;const total=blobs.length*VARIANTS.length;
+    const runs=[],votes=[];let step=0;const total=blobs.length*3;
     const score=t=>{const tk=t.split(/\s+/).filter(x=>/^[A-Za-zĄČĘĖĮŠŲŪŽąčęėįšųūž0-9]{4,}$/.test(x)).length;return Math.min(tk,20)*0.5+(findVin(t)?50:0)+(/registracij|liudijim|viso|čekis|kvitas|pvm|apžiūr|draud|galioja/i.test(t)?30:0)};
+    const chk=()=>{if(signal&&signal.aborted)throw{code:'cancelled'}};
     for(const b of blobs){
-      let rot=0;
-      {await worker.setParameters({tessedit_pageseg_mode:'3'});
-       const t0=(await worker.recognize(await prep(b,1500,0))).data.text;
-       if(score(t0)<40){let best=score(t0);for(const r of [90,270,180]){if(signal&&signal.aborted)throw{code:'cancelled'};const sc=score((await worker.recognize(await prep(b,1500,r))).data.text);if(sc>best+10){best=sc;rot=r}}}}
-      for(const D of VARIANTS){
-        if(signal&&signal.aborted)throw{code:'cancelled'};
-        progress&&progress(++step,total);
-        const a=await prep(b,D,rot);
-        await worker.setParameters({tessedit_pageseg_mode:'3'});
-        const r1=await worker.recognize(a);
-        let text=r1.data.text,zones={};
-        if(D===0){await worker.setParameters({tessedit_pageseg_mode:'11'});text+='\n'+(await worker.recognize(binarize(a))).data.text}
-        if(/registracij|liudijim|regitra|\bD[.,]\s?[13]\b|\bP[.,]\s?[123]\b|dyzel|benzin/i.test(text)){try{zones=await zonal(worker,a,[r1.data])}catch(e){}}
-        if(!votes.length&&(nearVin(text)||findVin(text))){const v=await vinCheck(worker,a,{text,lines:r1.data.lines});if(v)votes.push(v)}
-        runs.push({text,zones});
+      chk();progress&&progress(++step,total);
+      await worker.setParameters({tessedit_pageseg_mode:'3'});
+      let rot=0,a=await prep(b,1500,0),r1=await worker.recognize(a);
+      if(score(r1.data.text)<40){
+        let best=score(r1.data.text);
+        for(const r of [90,270,180]){chk();const a2=await prep(b,1500,r),r2=await worker.recognize(a2),sc=score(r2.data.text);if(sc>best+10){best=sc;rot=r;a=a2;r1=r2}}
+      }
+      // 1) pagrindinis skaitymas + atskirų laukų perskaitymas
+      let text=r1.data.text,zones={};
+      if(SIGNAL_RE.test(text)){chk();const p0=parse(text),need=new Set(['A','D3']);if(!p0.engine_cc)need.add('P1');if(!p0.power_kw)need.add('P2');if(!p0.fuel)need.add('P3');if(!p0.year)need.add('B');if(!p0.make)need.add('D1');try{zones=await zonal(worker,a,[r1.data],need)}catch(e){if(e&&e.code==='cancelled')throw e}}
+      if(!votes.length&&(nearVin(text)||findVin(text))){chk();const v=await vinCheck(worker,a,{text,lines:r1.data.lines});if(v)votes.push(v)}
+      runs.push({text,zones});
+      // 2) antras skaitymas kitu masteliu balsavimui
+      chk();progress&&progress(++step,total);
+      const a3=await prep(b,1800,rot);
+      await worker.setParameters({tessedit_pageseg_mode:'3'});
+      const r3=await worker.recognize(a3);
+      runs.push({text:r3.data.text,zones:{}});
+      if(!votes.length&&(nearVin(r3.data.text)||findVin(r3.data.text))){const v=await vinCheck(worker,a3,{text:r3.data.text,lines:r3.data.lines});if(v)votes.push(v)}
+      // 3) silpnas rezultatas: dar vienas skaitymas pilna raiška
+      {
+        chk();progress&&progress(++step,total);const cf=[2400,'3',1];const a4=await prep(b,cf[0],rot);await worker.setParameters({tessedit_pageseg_mode:cf[1]});
+        runs.push({text:(await worker.recognize(cf[2]?binarize(a4):a4)).data.text,zones:{}});
       }
     }
     return{runs,vote:votes[0]||null};
@@ -310,6 +320,7 @@ window.localOcr=async(blobs,signal,progress)=>{
   const o={type:types.includes('registration')?'registration':pick('type')||'other'};
   for(const k of ['make','year','vin','engine_cc','power_kw','fuel','color','valid_until','date','title','parts','note'])o[k]=pick(k);
   o.plate=pick('plate',PLATE_OK);
+  {const kn=objs.some(x=>x.vin&&WMI[x.vin.slice(0,3)]);if(kn)o.vin=pick('vin',x=>!!WMI[x.slice(0,3)])}
   o.model=pick('model',MODEL_OK);
   o.odometer_km=pick('odometer_km')||null;o.total_eur=pick('total_eur')||null;
   if(!o.make&&o.vin)o.make=WMI[o.vin.slice(0,3)]||'';
@@ -317,7 +328,7 @@ window.localOcr=async(blobs,signal,progress)=>{
   o._text=runs.map(r=>r.text).join('\n');
   if(v){if(!o.vin||(v.agree>=2&&v.vin!==o.vin))o.vin=v.vin;o._vinCheck=v}
   const want=o.type==='registration'?['plate','model','year','engine_cc','power_kw','fuel','color']:o.type==='invoice'?['date','total_eur','odometer_km']:['valid_until','odometer_km'];
-  o._unsure=want.filter(k=>conf[k]<2).map(k=>LABELS[k]);
+  o._unsureKeys=want.filter(k=>conf[k]<2);o._unsure=o._unsureKeys.map(k=>LABELS[k]);
   return o;
 };
 window.localVin=async(blobs,signal)=>{const v=await readVin(blobs,signal);if(!v)return null;return{...v,make:WMI[v.vin.slice(0,3)]||''}};
