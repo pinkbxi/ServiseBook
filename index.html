@@ -91,7 +91,7 @@ const col=p=>({
 });
 window.addEventListener('storage',()=>{read();L.forEach(f=>f())});
 window.store={dump:()=>JSON.stringify({app:KEY,data:S},null,2),load(text){const o=JSON.parse(text);if(o.app!==KEY||!o.data||!Object.entries(o.data).every(([k,v])=>k.startsWith('cars/')&&v&&typeof v==='object'))throw new Error('format');commit(o.data)}};
-window.claude={use:async n=>n==='db'?{collection:col}:n!=='downloads'?null:{save:async({filename,data})=>{const u=URL.createObjectURL(new Blob([data]));const a=document.createElement('a');a.href=u;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1e4)}}};
+window.claude={use:async n=>n==='db'?{collection:col}:n!=='downloads'?null:{save:async({filename,data})=>{const u=URL.createObjectURL(new Blob([data],{type:filename.endsWith('.ics')?'text/calendar':filename.endsWith('.csv')?'text/csv':'application/json'}));const a=document.createElement('a');a.href=u;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1e4)}}};
 try{navigator.storage?.persist?.()}catch(e){}
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
 })();
@@ -123,7 +123,7 @@ function form(title,fields,values,onSave,onDelete,opts2={}){
   let armed=false;
   const del=onDelete&&btn('Ištrinti',async()=>{if(!armed){armed=true;del.textContent='Tikrai ištrinti?';return}d.close();try{await onDelete()}catch(e){fail(e)}},'d');
   const f=h('form',{},h('h2',{},title),chips||null,main,extra||null,h('div',{class:'row between'},h('div',{},del||null),h('div',{class:'row'},btn('Atšaukti',()=>d.close()),h('button',{type:'submit',class:'p'},opts2.submitLabel||'Išsaugoti'))));
-  f.onsubmit=async ev=>{ev.preventDefault();const out={};for(const[k,,type]of fields){const v=inputs[k].value.trim();out[k]=type==='number'?(v===''?null:Number(v.replace(/ /g,'').replace(',','.'))):v}d.close();$('msg').hidden=true;try{await onSave(out);toast('Išsaugota')}catch(e){fail(e)}};
+  f.onsubmit=async ev=>{ev.preventDefault();const out={};for(const[k,,type]of fields){const v=inputs[k].value.trim();out[k]=type==='number'?(v===''?null:Number(v.replace(/ /g,'').replace(',','.'))):v}d.close();$('msg').hidden=true;try{const msg=await onSave(out);toast(typeof msg==='string'?msg:'Išsaugota')}catch(e){fail(e)}};
   d.replaceChildren(f);d.showModal();
 }
 
@@ -145,6 +145,7 @@ function editSvc(x,fromRem){
   form(x?'Serviso įrašas':'Kas padaryta?',[['title','Darbas','text','req'],['cost','Kaina, €','number'],['odo','Rida, km','number'],['date','Data','date','req'],['cat','Kategorija','select',CATS],['parts','Dalys ir jų kodai','area'],['note','Pastabos, kur atlikta','area']],
   x||{date:today(),odo:car().odo,title:fromRem?fromRem.title:''},async v=>{
     await sub('service').doc(x?x.id:uid()).set(v);await bumpOdo(v.odo);
+    if(!x&&!fromRem)return await autoRem(v);
     if(fromRem){
       const next={...fromRem,lastDate:v.date,lastKm:v.odo,dueDate:''};delete next.id;
       await sub('rem').doc(fromRem.id).update(next);
@@ -162,16 +163,34 @@ function editRem(x,preset,heading){
 }
 function editNote(x){form('Pastaba',[['title','Antraštė','text','req'],['text','Tekstas','area']],x||{},async v=>{await sub('notes').doc(x?x.id:uid()).set(v)},x&&(()=>sub('notes').doc(x.id).delete()))}
 
-function status(r){
-  const out=[];let level=0;
-  const add=(left,soon,text)=>{out.push(text);level=Math.max(level,left<0?2:left<=soon?1:0)};
-  if(r.everyKm&&r.lastKm!=null&&car().odo!=null){const l=r.lastKm+r.everyKm-car().odo;add(l,1000,l<0?'viršyta '+km(-l):'liko '+km(l))}
+const addDays=(iso,n)=>new Date(Date.parse(iso)+n*864e5).toISOString().slice(0,10);
+function usage(){
+  const c=car(),pts=svc.filter(x=>x.odo!=null&&x.date).map(x=>[Date.parse(x.date),x.odo]);
+  if(c.odo!=null&&c.odoAt)pts.push([Date.parse(c.odoAt),c.odo]);
+  if(pts.length<2)return null;
+  pts.sort((x,y)=>x[0]-y[0]);
+  const days=(pts[pts.length-1][0]-pts[0][0])/864e5,km=pts[pts.length-1][1]-pts[0][1];
+  return days>=30&&km>0?km/days:null;
+}
+function dueOf(r){
+  const o={};
+  if(r.everyKm&&r.lastKm!=null&&car().odo!=null)o.kmLeft=r.lastKm+r.everyKm-car().odo;
   let due=r.dueDate;
   if(!due&&r.everyMonths&&r.lastDate){const[y,m,day]=r.lastDate.split('-').map(Number);const last=new Date(Date.UTC(y,m+r.everyMonths,0)).getUTCDate();due=new Date(Date.UTC(y,m-1+r.everyMonths,Math.min(day,last))).toISOString().slice(0,10)}
-  if(due){const l=Math.round((Date.parse(due)-Date.parse(today()))/864e5);add(l,30,(l<0?'vėluoja nuo ':'iki ')+due)}
+  if(due)o.date=due;
+  if(o.kmLeft!=null&&o.kmLeft>0){const u=usage();if(u)o.est=addDays(today(),Math.round(o.kmLeft/u))}
+  return o;
+}
+function status(r){
+  const o=dueOf(r),out=[];let level=0;
+  const add=(left,soon)=>{level=Math.max(level,left<0?2:left<=soon?1:0)};
+  if(o.kmLeft!=null){add(o.kmLeft,1000);out.push(o.kmLeft<0?'viršyta '+km(-o.kmLeft):'liko '+km(o.kmLeft)+(o.est?' (≈ '+o.est+')':''))}
+  if(o.date){const l=Math.round((Date.parse(o.date)-Date.parse(today()))/864e5);add(l,30);out.push((l<0?'vėluoja nuo ':'iki ')+o.date)}
   return{level:out.length?level:-1,text:out.join(' · ')||'trūksta duomenų terminui apskaičiuoti'};
 }
-function remItem(r){const s=status(r);return h('div',{class:'item'},h('div',{},h('strong',{},r.title),h('div',{class:['mute','ok','warn','bad'][s.level===-1?0:s.level+1]+' num'},(s.level===2?'Laikas atlikti: ':s.level===1?'Artėja: ':'')+s.text)),h('div',{class:'row'},btn('✓ Atlikta',()=>editSvc(null,r),'s'),btn('Keisti',()=>editRem(r),'s')))}
+function nextDate(r){const o=dueOf(r);if(o.kmLeft!=null&&o.kmLeft<=0)return today();return[o.date,o.est].filter(Boolean).sort()[0]||null}
+const intervalText=r=>[r.everyKm&&'kas '+km(r.everyKm),r.everyMonths&&'kas '+r.everyMonths+' mėn.'].filter(Boolean).join(' arba ');
+function remItem(r){const s=status(r);return h('div',{class:'item'},h('div',{},h('strong',{},r.title),intervalText(r)?h('div',{class:'mute'},intervalText(r)):null,h('div',{class:['mute','ok','warn','bad'][s.level===-1?0:s.level+1]+' num'},(s.level===2?'Laikas atlikti: ':s.level===1?'Artėja: ':'')+s.text)),h('div',{class:'row'},btn('✓ Atlikta',()=>editSvc(null,r),'s'),btn('Keisti',()=>editRem(r),'s')))}
 
 const SPECS=[['Automobilis',[['make','Markė ir modelis'],['year','Pagaminimo metai'],['vin','VIN kodas'],['engine','Variklis / variklio kodas'],['power','Galia, kW'],['fuel','Kuro tipas'],['gearbox','Pavarų dėžė'],['color','Spalva / dažų kodas']]],
 ['Skysčiai',[['oil','Variklio alyva (klasė)'],['oilQty','Alyvos kiekis, l'],['coolant','Aušinimo skystis'],['brake','Stabdžių skystis'],['gearoil','Pavarų dėžės alyva']]],
@@ -195,7 +214,7 @@ const views={
 apz(){
   const year=today().slice(0,4),sum=l=>l.reduce((a,x)=>a+(x.cost||0),0);
   const urgent=[...rem].sort((a,b)=>status(b).level-status(a).level);
-  return[scanSection(),h('section',{},head('Priminimai',btn('Pridėti',()=>editRem(),'s')),urgent.length?urgent.map(remItem):[empty('Susikurkite priminimus, ir knygelė parodys, kada artėja terminas.'),h('div',{class:'row'},['Variklio alyva ir filtras','Techninė apžiūra','Civilinis draudimas','Paskirstymo diržas','Stabdžių skystis'].map(t=>btn('+ '+t,()=>editRem(null,t),'s')))]),
+  return[scanSection(),h('section',{},head('Priminimai',downloads&&rem.length?btn('Į kalendorių',()=>save('priminimai.ics',ics()),'s'):null,btn('Pridėti',()=>editRem(),'s')),urgent.length?urgent.map(remItem):[empty('Priminimai susikuria patys: įrašykite darbą (alyva, filtrai, diržas, skysčiai) arba nufotografuokite čekį. Terminus galite pakeisti.'),h('div',{class:'row'},['Variklio alyva ir filtras','Techninė apžiūra','Civilinis draudimas','Paskirstymo diržas','Stabdžių skystis'].map(t=>btn('+ '+t,()=>editRem(null,t),'s')))]),
   h('section',{},h('h2',{},'Išlaidos'),h('div',{class:'stats'},h('div',{},h('b',{},eur(sum(svc.filter(x=>(x.date||'').startsWith(year))))),h('span',{class:'mute'},year+' m.')),h('div',{},h('b',{},eur(sum(svc))),h('span',{class:'mute'},'iš viso')),h('div',{},h('b',{},String(svc.length)),h('span',{class:'mute'},'įrašų')))),
   h('section',{},h('h2',{},'Paskutiniai darbai'),svc.length?sortedSvc().slice(0,3).map(svcItem):empty('Įrašų dar nėra.'))]},
 srv(){
@@ -274,7 +293,7 @@ function review(r){
   }else if(r.type==='invoice'){
     form(lead,[['title','Darbas','text','req'],['cost','Kaina, €','number'],['odo','Rida, km','number'],['date','Data','date','req'],['cat','Kategorija','select',CATS],['parts','Dalys ir jų kodai','area'],['note','Pastabos','area']],
       {title:r.title||'Sąskaita',cost:r.cost,odo:r.odo,date:r.date||today(),parts:r.parts,note:r.note},
-      async v=>{await sub('service').doc(uid()).set(v);await bumpOdo(v.odo)},null,{more:['cat','parts','note'],openMore:true});
+      async v=>{await sub('service').doc(uid()).set(v);await bumpOdo(v.odo);return await autoRem(v)},null,{more:['cat','parts','note'],openMore:true});
   }else{
     form(lead,[['title','Antraštė','text','req'],['text','Tekstas','area']],{title:r.title||'Dokumentas',text:[r.note,r.valid_until&&'Galioja iki '+r.valid_until,r.date&&'Data '+r.date].filter(Boolean).join('\n')},
       async v=>{await sub('notes').doc(uid()).set(v);tab='pst';render()});
@@ -328,7 +347,47 @@ function lookupSection(){
   return h('section',{},h('div',{class:'row between'},h('div',{style:'flex:1 1 200px'},h('strong',{},'Užpildyti pagal modelį'),h('div',{class:'mute'},searchOk?'Raskite alyvos, skysčių, padangų ir kitus gamintojo duomenis pagal markę ir variklį. Tikrinkite pagal savininko vadovą.':'Įveskite modelį ir variklį, o atsidarys paieška su reikiamais duomenimis.')),btn('Pradėti',lookup,'p')));
 }
 function aboutBlock(){
-  return h('details',{},h('summary',{},'Apie programą'),h('p',{class:'mute'},'Jūsų įrašai matomi tik jums. Darykite atsarginę kopiją (apačioje), nes ištrynus duomenis ar pakeitus telefoną be jos viskas dingtų.'),h('p',{class:'mute'},'Duomenys iš dokumentų nuotraukų ar interneto gali būti netikslūs. Prieš keisdami alyvą, skysčius ar sprendimus dėl saugos patikrinkite savininko vadove.'));
+  return h('details',{},h('summary',{},'Apie programą'),h('p',{class:'mute'},'Jūsų įrašai matomi tik jums. Darykite atsarginę kopiją (apačioje), nes ištrynus duomenis ar pakeitus telefoną be jos viskas dingtų.'),h('p',{class:'mute'},'Priminimus galite įkelti į telefono kalendorių (mygtukas „Į kalendorių“), kad jis primintų prieš savaitę ir termino dieną. Pasikeitus datoms, įkelkite iš naujo.'),h('p',{class:'mute'},'Duomenys iš dokumentų nuotraukų ar interneto gali būti netikslūs. Prieš keisdami alyvą, skysčius ar sprendimus dėl saugos patikrinkite savininko vadove.'));
+}
+
+const AUTO=[
+ {k:'gear',re:/pavar.{0,14}(alyv|tepal)|(alyv|tepal).{0,14}pavar|automatin|\batf\b/,title:'Pavarų dėžės alyva',km:60000,mo:48},
+ {k:'cool',re:/aušin|antifriz|coolant/,title:'Aušinimo skystis',km:null,mo:60},
+ {k:'brake',re:/stabdž.{0,14}skys[tč]|brake fluid/,title:'Stabdžių skystis',km:null,mo:24},
+ {k:'belt',re:/paskirst|grandin|timing/,title:'Paskirstymo diržas',km:120000,mo:60},
+ {k:'airf',re:/oro filtr|air filter/,title:'Oro filtras',km:30000,mo:24},
+ {k:'cabf',re:/salon.{0,10}filtr|cabin filter|pollen/,title:'Salono filtras',km:15000,mo:12},
+ {k:'fuelf',re:/kuro filtr|fuel filter/,title:'Kuro filtras',km:60000,mo:48},
+ {k:'oil',re:/alyv|tepal|\boil\b/,title:'Variklio alyva ir filtras',km:10000,mo:12},
+ {k:'ins',re:/draudim|insurance/,title:'Civilinis draudimas',km:null,mo:12}];
+async function autoRem(v){
+  const text=((v.title||'')+' '+(v.parts||'')).toLowerCase(),hit=[];
+  for(const r of AUTO){if(r.k==='oil'&&hit.some(x=>x.k==='gear'))continue;if(r.re.test(text))hit.push(r)}
+  if(!hit.length)return null;
+  const kmNow=v.odo!=null?v.odo:car().odo;
+  for(const r of hit){
+    const old=rem.find(x=>x.auto===r.k||x.title===r.title);
+    const last={lastDate:v.date,lastKm:kmNow==null?null:kmNow,auto:r.k};
+    const dflt={everyKm:r.km,everyMonths:r.mo};
+    if(old){await sub('rem').doc(old.id).update({...last,...(old.everyKm||old.everyMonths?{}:dflt)})}
+    else await sub('rem').doc(uid()).set({title:r.title,...last,...dflt,dueDate:''});
+  }
+  const f=hit[0],base=rem.find(x=>x.auto===f.k||x.title===f.title);
+  const iv=base&&(base.everyKm||base.everyMonths)?base:{everyKm:f.km,everyMonths:f.mo};
+  return 'Išsaugota. Priminimas „'+f.title+'“: '+intervalText(iv)+(hit.length>1?' (+'+(hit.length-1)+')':'');
+}
+function ics(){
+  const esc=t=>String(t).replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\r?\n/g,'\\n');
+  const stamp=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'');
+  const ev=[];
+  for(const r of rem){
+    const d=nextDate(r);if(!d)continue;
+    const o=dueOf(r),day=d.replace(/-/g,''),end=addDays(d,1).replace(/-/g,'');
+    const desc=[car().name,intervalText(r),o.kmLeft!=null&&o.kmLeft>0&&o.est?'Data apskaičiuota pagal jūsų metinį nuvažiavimą, todėl apytikslė.':''].filter(Boolean).join('. ');
+    ev.push('BEGIN:VEVENT','UID:'+carId+'-'+r.id+'@serviso-knygele','DTSTAMP:'+stamp,'DTSTART;VALUE=DATE:'+day,'DTEND;VALUE=DATE:'+end,'SUMMARY:'+esc(r.title+' – '+car().name),'DESCRIPTION:'+esc(desc),
+      'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+esc(r.title),'TRIGGER:-P6DT15H','END:VALARM','BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+esc(r.title),'TRIGGER:PT9H','END:VALARM','END:VEVENT');
+  }
+  return ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Serviso knygele//LT','CALSCALE:GREGORIAN',...ev,'END:VCALENDAR'].join('\r\n')+'\r\n';
 }
 
 function restoreBtn(){
